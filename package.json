@@ -1,0 +1,12 @@
+{
+  "name": "saree-tryon",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Saree virtual try-on test app: one photo, South Indian drapes, checked pictures.",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

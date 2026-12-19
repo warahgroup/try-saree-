@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8A1C2B">
+<title>Saree Try-On</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="bar">
+  <span class="brand" data-t="brand">Saree Try-On</span>
+  <span class="bar-right">
+    <span id="demoBadge" class="badge" hidden data-t="demo">Demo mode</span>
+    <button id="langBtn" class="link-btn" type="button">தமிழ்</button>
+  </span>
+</header>
+
+<main>
+<!-- 1 Start -->
+<section id="s-start" class="screen">
+  <div class="hero" aria-hidden="true"><img src="/hero.svg" alt=""></div>
+  <h1 data-t="startTitle">See this saree on you</h1>
+  <p class="lead" data-t="startLead">Stand next to the camera and hold the saree open beside you. One photo, and in about a minute you see it draped on you: front, back and side.</p>
+  <p class="note" data-t="startNote">Your photo is not saved by this app.</p>
+  <button class="btn primary" id="startBtn" type="button" data-t="start">Start</button>
+</section>
+
+<!-- 2 Camera -->
+<section id="s-camera" class="screen dark" hidden>
+  <div class="cam-head">
+    <h1 id="camTitle" data-t="camTitle">Stand in the outline, hold the saree in the box</h1>
+    <p id="camSub" data-t="camSub">Turn the phone sideways, about 3 steps away. Half the saree is enough: some pallu, some body and the border.</p>
+  </div>
+  <div class="cam-wrap" id="camWrap">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="hint" class="hint" role="status" aria-live="polite"></div>
+    <div id="count" class="count" hidden aria-live="assertive"></div>
+    <div id="rotate" class="rotate" hidden data-t="rotate">Turn your phone sideways for a better photo</div>
+  </div>
+  <div class="cam-actions">
+    <button class="btn ghost-dark" id="swapBtn" type="button" data-t="swap">Swap sides</button>
+    <button class="shutter" id="snapBtn" type="button" aria-label="Take photo now"></button>
+    <button class="btn ghost-dark" id="flipBtn" type="button" data-t="flip">Switch camera</button>
+  </div>
+  <p class="cam-foot" data-t="camFoot">The photo is taken by itself when both outlines turn green.</p>
+  <p class="cam-foot" id="camError" hidden></p>
+</section>
+
+<!-- 3 Review -->
+<section id="s-review" class="screen" hidden>
+  <h1 data-t="reviewTitle">Is this photo clear?</h1>
+  <div class="photo-card"><img id="reviewImg" alt="The photo you just took"></div>
+  <ul class="ticks">
+    <li id="tickBody" data-t="tickBody">Your whole body is in the photo</li>
+    <li id="tickSaree" data-t="tickSaree">The saree shows its pallu, body and border</li>
+  </ul>
+  <div class="row">
+    <button class="btn secondary" id="retakeBtn" type="button" data-t="retake">Retake</button>
+    <button class="btn primary" id="useBtn" type="button" data-t="use">Use this photo</button>
+  </div>
+</section>
+
+<!-- 4 Drape -->
+<section id="s-drape" class="screen" hidden>
+  <h1 data-t="drapeTitle">Choose a drape style</h1>
+  <p class="lead" data-t="drapeLead">South Indian drapes. Every style keeps the chest fully covered.</p>
+  <div class="grid2" id="drapeGrid"></div>
+  <button class="btn primary" id="drapeNext" type="button" data-t="drapeNext">Next: blouse colour</button>
+</section>
+
+<!-- 5 Blouse -->
+<section id="s-blouse" class="screen" hidden>
+  <h1 data-t="blouseTitle">Pick a blouse colour</h1>
+  <p class="lead" data-t="blouseLead">The saree stays exactly as it is. Only the blouse changes.</p>
+  <p class="label" id="readingNote" data-t="reading">Reading your saree…</p>
+  <div class="swatches" id="swatches"></div>
+  <label class="custom"><span data-t="anyColour">Any other colour</span> <input type="color" id="customColour" value="#1E5C3A"></label>
+  <p class="label" data-t="sleeves">Sleeves</p>
+  <div class="chips" id="sleeveChips">
+    <button type="button" class="chip" data-sleeve="elbow" aria-pressed="true" data-t="elbow">Elbow</button>
+    <button type="button" class="chip" data-sleeve="threequarter" aria-pressed="false" data-t="threequarter">Three-quarter</button>
+    <button type="button" class="chip" data-sleeve="full" aria-pressed="false" data-t="full">Full</button>
+  </div>
+  <p class="note" data-t="neckNote">Neckline is always high and round.</p>
+  <button class="btn primary" id="makeBtn" type="button" data-t="make">See it on me</button>
+</section>
+
+<!-- 6 Making -->
+<section id="s-making" class="screen" hidden>
+  <div class="spinner" aria-hidden="true"></div>
+  <h1 data-t="makingTitle">Making your pictures</h1>
+  <ol class="steps" id="steps">
+    <li data-step="read" data-t="stepRead">Reading the saree from your photo</li>
+    <li data-step="front" data-t="stepFront">Making the front view</li>
+    <li data-step="check" data-t="stepCheck">Checking it before you see it</li>
+    <li data-step="more" data-t="stepMore">Making the back and side views</li>
+  </ol>
+  <p class="note" data-t="makingNote">Every picture is checked first. If something isn't right, it is made again quietly.</p>
+  <div id="makeError" class="error" hidden>
+    <p id="makeErrorText"></p>
+    <div class="row">
+      <button class="btn secondary" id="errRetake" type="button" data-t="retake">Retake</button>
+      <button class="btn primary" id="errTry" type="button" data-t="tryAgain">Try again</button>
+    </div>
+  </div>
+</section>
+
+<!-- 7 Result -->
+<section id="s-result" class="screen" hidden>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab" data-view="front" aria-selected="true" data-t="front">Front</button>
+    <button type="button" role="tab" class="tab" data-view="back" aria-selected="false" data-t="back">Back</button>
+    <button type="button" role="tab" class="tab" data-view="side" aria-selected="false" data-t="side">Side</button>
+  </div>
+  <div class="result-card">
+    <img id="resultImg" alt="">
+    <span class="checked" data-t="checked">Checked</span>
+    <div id="viewWait" class="view-wait" hidden></div>
+  </div>
+  <p class="label" id="lookLine"></p>
+  <div class="row">
+    <button class="btn secondary" id="baBtn" type="button" data-t="beforeAfter">Before / after</button>
+    <button class="btn secondary" id="compareBtn" type="button" data-t="compare">Compare</button>
+  </div>
+  <div class="row">
+    <button class="btn secondary" id="anotherDrape" type="button" data-t="anotherDrape">Another drape</button>
+    <button class="btn secondary" id="anotherSaree" type="button" data-t="anotherSaree">Another saree</button>
+  </div>
+  <div class="row">
+    <button class="btn primary" id="shareBtn" type="button" data-t="share">Share</button>
+  </div>
+  <button class="link-btn center" id="newCustomer" type="button" data-t="newCustomer">New customer</button>
+</section>
+
+<!-- 8 Before/after -->
+<section id="s-ba" class="screen" hidden>
+  <h1 data-t="beforeAfter">Before / after</h1>
+  <div class="ba" id="ba">
+    <img id="baBefore" alt="Before">
+    <div class="ba-after" id="baAfterWrap"><img id="baAfter" alt="After"></div>
+    <input type="range" id="baRange" min="0" max="100" value="50" aria-label="Slide to compare">
+    <span class="ba-tag left" data-t="before">Before</span><span class="ba-tag right" data-t="after">After</span>
+  </div>
+  <button class="btn secondary" id="baBack" type="button" data-t="backToLook">Back to my look</button>
+</section>
+
+<!-- 9 Compare -->
+<section id="s-compare" class="screen" hidden>
+  <h1 data-t="compareTitle">Your sarees side by side</h1>
+  <div class="compare" id="compareRow"></div>
+  <button class="btn secondary" id="compareAdd" type="button" data-t="anotherSaree">Another saree</button>
+  <button class="btn secondary" id="compareBack" type="button" data-t="backToLook">Back to my look</button>
+</section>
+</main>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>
