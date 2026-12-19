@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#8A1C2B">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap">
 <title>Saree Try-On</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -13,25 +16,31 @@
 <header class="bar">
   <span class="brand" data-t="brand">Saree Try-On</span>
   <span class="bar-right">
-    <span id="demoBadge" class="badge" hidden data-t="demo">Demo mode</span>
+    <span id="demoBadge" class="badge" hidden data-t="demo">Demo</span>
     <button id="langBtn" class="link-btn" type="button">தமிழ்</button>
   </span>
 </header>
 
 <main>
 <!-- 1 Start -->
-<section id="s-start" class="screen">
-  <div class="hero" aria-hidden="true"><img src="/hero.svg" alt=""></div>
-  <h1 data-t="startTitle">See this saree on you</h1>
+<section id="s-start" class="screen start">
+  <p class="eyebrow" data-t="eyebrow">Virtual draping</p>
+  <h1 class="display" data-t="startTitle">See this saree on you</h1>
+  <div class="ornament" aria-hidden="true"><span></span><i></i><span></span></div>
   <p class="lead" data-t="startLead">Stand next to the camera and hold the saree open beside you. One photo, and in about a minute you see it draped on you: front, back and side.</p>
-  <p class="note" data-t="startNote">Your photo is not saved by this app.</p>
-  <button class="btn primary" id="startBtn" type="button" data-t="start">Start</button>
+  <ol class="howto">
+    <li><span class="num">01</span><div><b data-t="how1t">Hold the saree beside you</b><small data-t="how1s">Half the saree is enough</small></div></li>
+    <li><span class="num">02</span><div><b data-t="how2t">One photo</b><small data-t="how2s">It takes itself when the frames turn green</small></div></li>
+    <li><span class="num">03</span><div><b data-t="how3t">Front, back and side</b><small data-t="how3s">Draped on you in about a minute</small></div></li>
+  </ol>
+  <button class="btn primary" id="startBtn" type="button" data-t="start">Begin</button>
+  <p class="note center-text" data-t="startNote">Your photo is not saved by this app.</p>
 </section>
 
 <!-- 2 Camera -->
 <section id="s-camera" class="screen dark" hidden>
   <div class="cam-head">
-    <h1 id="camTitle" data-t="camTitle">Stand in the outline, hold the saree in the box</h1>
+    <h1 id="camTitle" data-t="camTitle">Stand inside the frame, hold the saree in the box</h1>
     <p id="camSub" data-t="camSub">Turn the phone sideways, about 3 steps away. Half the saree is enough: some pallu, some body and the border.</p>
   </div>
   <div class="cam-wrap" id="camWrap">
@@ -46,7 +55,7 @@
     <button class="shutter" id="snapBtn" type="button" aria-label="Take photo now"></button>
     <button class="btn ghost-dark" id="flipBtn" type="button" data-t="flip">Switch camera</button>
   </div>
-  <p class="cam-foot" data-t="camFoot">The photo is taken by itself when both outlines turn green.</p>
+  <p class="cam-foot" data-t="camFoot">The photo takes itself when both frames turn green.</p>
   <p class="cam-foot" id="camError" hidden></p>
 </section>
 
@@ -91,7 +100,7 @@
 
 <!-- 6 Making -->
 <section id="s-making" class="screen" hidden>
-  <div class="spinner" aria-hidden="true"></div>
+  <div class="loader" aria-hidden="true"><span></span></div>
   <h1 data-t="makingTitle">Making your pictures</h1>
   <ol class="steps" id="steps">
     <li data-step="read" data-t="stepRead">Reading the saree from your photo</li>

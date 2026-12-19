@@ -1,4 +1,4 @@
-// Guided camera: two outlines (saree box + body outline), live checks, auto-snap, crops.
+// Guided camera: two plain frames (saree box + where she stands), live checks, auto-snap, crops.
 import { t } from './i18n.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -116,16 +116,23 @@ export class GuidedCamera {
     this.onState({ hint: hint ? t(hint) : '', ok: ready, count: count > 0 ? count : 0 });
     requestAnimationFrame(() => this.tick());
   }
+  // Plain frames, no body-shaped figure: corner brackets where she stands and around the saree box.
   draw(L, ev, ready) {
-    const cv = this.overlay, W = (cv.width = cv.clientWidth * devicePixelRatio), H = (cv.height = cv.clientHeight * devicePixelRatio);
-    const c = cv.getContext('2d'); c.clearRect(0, 0, W, H); c.lineWidth = 4 * devicePixelRatio;
-    const col = (ok) => (ok ? '#2E9E5E' : 'rgba(255,255,255,.9)');
-    const dash = (ok) => c.setLineDash(ok ? [] : [12 * devicePixelRatio, 9 * devicePixelRatio]);
-    const rr = (b, r) => { c.beginPath(); c.roundRect(b.x * W, b.y * H, b.w * W, b.h * H, r); c.stroke(); };
-    c.strokeStyle = col(ready || ev.saree); dash(ready || ev.saree); rr(L.saree, 18 * devicePixelRatio);
-    const bodyOk = ready || ev.body;
-    c.strokeStyle = col(bodyOk); dash(bodyOk); rr(L.body, 60 * devicePixelRatio);
-    c.beginPath(); c.arc(L.head.x * W, L.head.y * H, L.head.r * H, 0, Math.PI * 2); c.stroke();
+    const d = devicePixelRatio, cv = this.overlay, W = (cv.width = cv.clientWidth * d), H = (cv.height = cv.clientHeight * d);
+    const c = cv.getContext('2d'); c.clearRect(0, 0, W, H); c.lineCap = 'square';
+    const frame = (b, ok) => {
+      const x = b.x * W, y = b.y * H, w = b.w * W, h = b.h * H, k = Math.min(w, h) * 0.18;
+      c.strokeStyle = ok ? '#2F7D55' : 'rgba(255,255,255,.92)'; c.lineWidth = (ok ? 4 : 3) * d;
+      c.beginPath();
+      c.moveTo(x, y + k); c.lineTo(x, y); c.lineTo(x + k, y);
+      c.moveTo(x + w - k, y); c.lineTo(x + w, y); c.lineTo(x + w, y + k);
+      c.moveTo(x + w, y + h - k); c.lineTo(x + w, y + h); c.lineTo(x + w - k, y + h);
+      c.moveTo(x + k, y + h); c.lineTo(x, y + h); c.lineTo(x, y + h - k);
+      c.stroke();
+      if (ok) { c.fillStyle = 'rgba(47,125,85,.10)'; c.fillRect(x, y, w, h); }
+    };
+    frame(L.saree, ready || ev.saree);
+    frame({ x: L.body.x - 0.015, y: 0.04, w: L.body.w + 0.03, h: 0.94 }, ready || ev.body);
   }
   // Grab a full-resolution frame and cut the saree box and the body outline out of it.
   capture(ev = this.lastEv || {}) {
