@@ -151,3 +151,5 @@ h1 { margin: 0; font: 600 30px/1.15 var(--serif); letter-spacing: .005em; color:
 
 @media (min-width: 900px) { .screen.dark { padding: 18px 32px; } .cam-wrap { max-height: 70vh; } .display { font-size: 58px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.howto .num, .steps li::before, .count { font-variant-numeric: lining-nums; }
+h1 { text-wrap: balance; }
