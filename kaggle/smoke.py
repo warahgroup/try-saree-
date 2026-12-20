@@ -17,7 +17,7 @@ from transformers import Qwen2_5_VLForConditionalGeneration, BitsAndBytesConfig
 from diffusers.utils import load_image
 import math
 
-DT = torch.float16 if os.environ.get("DT", "fp16") == "fp16" else torch.bfloat16
+DT = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[os.environ.get("DT", "fp32")]
 TE_DT = torch.bfloat16 if os.environ.get("TE_DT", "bf16") == "bf16" else torch.float16
 log("dtype", DT, "text encoder", TE_DT)
 # T4 has no fast bf16 attention kernel: run big bf16 attention through the fp16 memory-efficient kernel instead.
@@ -36,6 +36,37 @@ def _sdpa_t4(*a, **kw):
         return _sdpa(*a, **kw).to(torch.bfloat16)
     return _sdpa(*a, **kw)
 F.scaled_dot_product_attention = _sdpa_t4
+# Qwen-Image's activations don't fit fp16, and T4 has no fast bf16. So the picture model keeps fp32 everywhere except
+# inside its matrix multiplies and attention, which run in fp16 on the tensor cores; any multiply that overflows is
+# redone in fp32.
+STATS = {"fp32_redo": 0}
+if DT == torch.float32 and os.environ.get("FAST", "1") == "1":
+    from diffusers.quantizers.gguf import utils as _gu
+    def _fast_linear(self, x):
+        w = _gu.dequantize_gguf_tensor(self.weight).to(torch.float16)
+        b = self.bias.to(torch.float16) if self.bias is not None else None
+        y = F.linear(x.to(torch.float16), w, b)
+        if not torch.isfinite(y).all():
+            STATS["fp32_redo"] += 1
+            y = F.linear(x.float(), w.float(), None if b is None else b.float())
+        return y.float()
+    _gu.GGUFLinear.forward = _fast_linear
+    _orig_t4 = _sdpa_t4
+    def _sdpa_fast(*a, **kw):
+        names = ("query", "key", "value"); a = list(a)
+        q = a[0] if a else kw.get("query")
+        if q is not None and q.dtype == torch.float32 and q.is_cuda and q.shape[-2] > 512:
+            a2, kw2 = list(a), dict(kw)
+            for i, n in enumerate(names):
+                if i < len(a2): a2[i] = a2[i].half()
+                else: kw2[n] = kw2[n].half()
+            m = kw2.get("attn_mask")
+            if m is not None and m.is_floating_point(): kw2["attn_mask"] = m.half()
+            y = _sdpa(*a2, **kw2)
+            if torch.isfinite(y).all(): return y.float()
+            STATS["fp32_redo"] += 1
+        return _orig_t4(*a, **kw)
+    F.scaled_dot_product_attention = _sdpa_fast
 gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", "qwen-image-edit-2511-Q4_K_M.gguf")
 log("gguf downloaded")
 tr = QwenImageTransformer2DModel.from_single_file(gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=DT), torch_dtype=DT, config="Qwen/Qwen-Image-Edit-2511", subfolder="transformer")
@@ -53,7 +84,7 @@ except Exception as e:
 from accelerate.hooks import add_hook_to_module, AlignDevicesHook
 # The 20B picture model is split over both T4s block by block; hooks move the tensors between GPUs.
 _tr = pipe.transformer
-_n = len(_tr.transformer_blocks); _k = int(_n * float(os.environ.get("SPLIT", "0.58")))
+_n = len(_tr.transformer_blocks); _k = int(_n * float(os.environ.get("SPLIT", "0.6")))
 for _name, _child in _tr.named_children():
     if _name == "transformer_blocks":
         for _i, _blk in enumerate(_child):
@@ -121,7 +152,7 @@ for i in range(2):
     lat = pipe(image=[person, saree], prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS, generator=torch.manual_seed(42 + i), height=1024, width=768, output_type="latent").images
     out = decode(lat, 1024, 768)
     top = sorted(((round(v.item()), k[0]) for k, v in HITS.items()), reverse=True)[:6]
-    log("largest block outputs:", top); HITS.clear()
+    log("largest block outputs:", top, "fp32 redos:", STATS["fp32_redo"]); STATS["fp32_redo"] = 0; HITS.clear()
     out.save(f"/kaggle/working/out{i}.png"); log(f"image {i} done in {time.time()-t:.1f}s")
     import numpy as np; a = np.asarray(out); log("mean pixel", a.mean(), "nan/black?" , a.mean() < 3)
 log("peak vram GB", torch.cuda.max_memory_allocated() / 1e9)
