@@ -162,6 +162,7 @@ async function makeAllKaggle(runId) {
   };
   bar(1, 'kQueued', 0);
   const fail = (msg, retake) => {
+    try { S.lock?.release(); } catch {}
     $('makeError').hidden = false; $('makeErrorText').textContent = msg;
     $('errRetake').className = 'btn ' + (retake ? 'primary' : 'secondary'); $('errTry').className = 'btn ' + (retake ? 'secondary' : 'primary');
   };
@@ -170,6 +171,8 @@ async function makeAllKaggle(runId) {
     job = await api('kstart', { body: S.shot.body, saree: S.shot.saree, drape: S.drape, sleeves: S.sleeves, blouseName: S.blouse?.name || '', blouseHex: S.blouse?.hex || '' });
   } catch (e) { return fail(friendly(e)); }
   const t0 = Date.now(); let shown = false;
+  // Keep the phone screen awake during the long free route (where the browser allows it).
+  try { S.lock = await navigator.wakeLock?.request('screen'); } catch {}
   const look = { drape: S.drape, blouse: S.blouse?.name || '', saree: S.shot.saree, body: S.shot.body, front: null, back: null, side: null };
   while (runId === S.runId && Date.now() - t0 < 30 * 60_000) {
     await sleep(8000);
@@ -189,6 +192,7 @@ async function makeAllKaggle(runId) {
     if (st.state === 'failed') { if (!shown) return fail(st.note || t('kFailed')); break; }
     if (st.state === 'done') break;
   }
+  try { await S.lock?.release(); } catch {}
   for (const v of ['back', 'side']) if (!S.results[v]) S.results[v] = 'failed';
   if (shown) renderResult(); else if (runId === S.runId) fail(t('kFailed'));
 }
