@@ -37,7 +37,16 @@ const cam = new GuidedCamera({
   onCapture: (shot) => { S.shot = shot; S.facts = null; S.readPromise = null; showReview(); }
 });
 async function openCamera() {
-  if (new URLSearchParams(location.search).has('sample')) { S.shot = sampleShot(); S.facts = null; S.readPromise = null; return showReview(); }
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('sample')) { S.shot = sampleShot(); S.facts = null; S.readPromise = null; return showReview(); }
+  // Test hook: ?photos=<her photo url>|<saree photo url> runs the gallery path with two web pictures.
+  if (qs.has('photos')) {
+    const urls = qs.get('photos').split('|').filter((u) => /^https:\/\//.test(u)).slice(0, 2);
+    try {
+      const blobs = await Promise.all(urls.map((u) => fetch(u, { mode: 'cors' }).then((r) => r.blob())));
+      S.shot = await shotFromFiles(blobs); S.facts = null; S.readPromise = null; return showReview();
+    } catch { /* fall through to the camera */ }
+  }
   show('s-camera');
   $('camError').hidden = true;
   const portrait = () => window.matchMedia('(orientation: portrait)').matches && window.innerWidth < 700;
