@@ -214,11 +214,18 @@ def check_output(body, saree, img, view, front=None):
     r = ask([body, saree, img] + ([front] if front else []), q, 450)
     if "_raw" in r:
         return False, 0, "checker answer unreadable", r
-    hard_fail = [k for k in HARD if not (r.get(k) or {}).get("pass", False)]
-    soft_fail = [k for k in ["saree_pattern", "drape", "blouse", "anatomy", "realism"] if not (r.get(k) or {}).get("pass", False)]
-    score = float(r.get("score") or 0) - 3 * len(hard_fail) - len(soft_fail)
+    def passed(k):
+        v = r.get(k)
+        return v if isinstance(v, bool) else bool((v or {}).get("pass", False)) if isinstance(v, dict) else False
+    def why(k):
+        v = r.get(k); return v.get("why", "") if isinstance(v, dict) else ""
+    hard_fail = [k for k in HARD if not passed(k)]
+    soft_fail = [k for k in ["saree_pattern", "drape", "blouse", "anatomy", "realism"] if not passed(k)]
+    try: score = float(r.get("score") or 0)
+    except Exception: score = 0.0
+    score = score - 3 * len(hard_fail) - len(soft_fail)
     ok = not hard_fail and len(soft_fail) <= 1
-    fix = r.get("fix") or "; ".join(f"{k}: {(r.get(k) or {}).get('why','')}" for k in hard_fail + soft_fail)
+    fix = str(r.get("fix") or "; ".join(f"{k}: {why(k)}" for k in hard_fail + soft_fail))
     return ok, score, fix, r
 
 # ---------- prompts ----------
@@ -278,6 +285,7 @@ def main():
                 img = make(imgs, prompt, 1000 * t + 17 * c + vi, H, W)
                 ok, score, why, raw = check_output(body, saree, img, view, front if view != "front" else None)
                 log(view, "try", t, "cand", c, "ok", ok, "score", score, why[:200])
+                if not JOB.get("callback"): img.save(f"cand_{view}_{t}_{c}.jpg", quality=90)
                 if best is None or (ok and not best[0]) or (ok == best[0] and score > best[1]):
                     best = (ok, score, img, raw)
                 if not ok:
