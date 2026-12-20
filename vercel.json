@@ -1,15 +1,48 @@
 {
   "functions": {
-    "api/config.js": { "maxDuration": 10 },
-    "api/read.js": { "maxDuration": 60 },
-    "api/generate.js": { "maxDuration": 60, "includeFiles": "public/refs/**" },
-    "api/check.js": { "maxDuration": 60 }
+    "api/config.js": {
+      "maxDuration": 10
+    },
+    "api/read.js": {
+      "maxDuration": 60
+    },
+    "api/generate.js": {
+      "maxDuration": 60,
+      "includeFiles": "public/refs/**"
+    },
+    "api/check.js": {
+      "maxDuration": 60
+    },
+    "api/kstart.js": {
+      "maxDuration": 60
+    },
+    "api/kback.js": {
+      "maxDuration": 30
+    },
+    "api/kstatus.js": {
+      "maxDuration": 20
+    },
+    "api/kimg.js": {
+      "maxDuration": 15
+    }
   },
   "headers": [
-    { "source": "/(.*)", "headers": [
-      { "key": "Permissions-Policy", "value": "camera=(self)" },
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "Referrer-Policy", "value": "same-origin" }
-    ] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self)"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        }
+      ]
+    }
   ]
 }

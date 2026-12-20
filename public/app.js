@@ -56,9 +56,24 @@ function showReview() {
   $('reviewImg').src = S.shot.full;
   $('tickBody').classList.toggle('bad', !S.shot.ticks.body);
   $('tickSaree').classList.toggle('bad', !S.shot.ticks.saree);
+  if (S.config?.provider === 'kaggle') { S.facts = localSuggest(S.shot.colors); return; } // free route: no paid reading step
   // start reading the saree in the background while she chooses a drape
   S.readPromise = api('read', { saree: S.shot.saree, body: S.shot.body, colors: S.shot.colors }).then((f) => { S.facts = f; renderSwatches(); return f; });
   S.readPromise.catch(() => {});
+}
+// Blouse suggestions from the sampled saree colour: four classic contrasts far from it in hue, plus matching.
+const CLASSIC = [['Bottle green', '#1E5C3A'], ['Mustard', '#C58B12'], ['Peacock blue', '#145A7A'], ['Maroon', '#6B1424'], ['Ivory', '#F3EAD7'], ['Rani pink', '#C2185B'], ['Mango yellow', '#E0A100'], ['Black', '#1E1A19']];
+function hue(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return { h: 0, s: 0 };
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: d / mx };
+}
+function localSuggest(colors = {}) {
+  const base = /^#[0-9a-fA-F]{6}$/.test(colors.saree || '') ? colors.saree : '#8A1C2B', hb = hue(base).h;
+  const dist = (hex) => { const x = Math.abs(hue(hex).h - hb); return Math.min(x, 360 - x) + (hue(hex).s < 0.2 ? 60 : 0); };
+  const picks = [...CLASSIC].sort((a, b) => dist(b[1]) - dist(a[1])).slice(0, 4).map(([name, hex]) => ({ name, hex, why: 'contrast' }));
+  return { saree_visible: true, suggested_blouse_colours: [...picks, { name: 'Matching', hex: base, why: 'matching' }] };
 }
 $('retakeBtn').onclick = openCamera;
 $('useBtn').onclick = () => { renderDrapes(); show('s-drape'); };
@@ -134,7 +149,52 @@ function friendly(e) {
   if (e.code === 'too_many') return t('errTooMany');
   return t('errTooMany');
 }
+// ---------- free route: one Kaggle job makes all three views; the phone polls for progress ----------
+const STAGE_KEY = { queued: 'kQueued', starting: 'kStarting', loading: 'kLoading', checking_input: 'kChecking', front: 'kFront', back: 'kBack', side: 'kSide', done: 'kDone' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function makeAllKaggle(runId) {
+  S.results = {}; S.view = 'front';
+  show('s-making'); $('makeError').hidden = true; $('steps').hidden = true; $('kProg').hidden = false;
+  const bar = (pct, key, secs) => {
+    $('kBar').style.width = Math.max(2, Math.min(100, pct)) + '%';
+    $('kNote').textContent = t(key);
+    $('kTime').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  };
+  bar(1, 'kQueued', 0);
+  const fail = (msg, retake) => {
+    $('makeError').hidden = false; $('makeErrorText').textContent = msg;
+    $('errRetake').className = 'btn ' + (retake ? 'primary' : 'secondary'); $('errTry').className = 'btn ' + (retake ? 'secondary' : 'primary');
+  };
+  let job;
+  try {
+    job = await api('kstart', { body: S.shot.body, saree: S.shot.saree, drape: S.drape, sleeves: S.sleeves, blouseName: S.blouse?.name || '', blouseHex: S.blouse?.hex || '' });
+  } catch (e) { return fail(friendly(e)); }
+  const t0 = Date.now(); let shown = false;
+  const look = { drape: S.drape, blouse: S.blouse?.name || '', saree: S.shot.saree, body: S.shot.body, front: null, back: null, side: null };
+  while (runId === S.runId && Date.now() - t0 < 30 * 60_000) {
+    await sleep(8000);
+    let st;
+    try { st = await api(`kstatus?job=${encodeURIComponent(job.job)}&key=${encodeURIComponent(job.key)}`); } catch { continue; }
+    if (runId !== S.runId) return;
+    bar(st.pct || 1, STAGE_KEY[st.stage] || 'kLoading', Math.round((Date.now() - t0) / 1000));
+    for (const v of ['front', 'back', 'side']) {
+      if (st.views?.[v] && !S.results[v]) { S.results[v] = st.views[v].url; look[v] = st.views[v].url; if (shown && S.view === v) renderResult(); }
+    }
+    if (S.results.front && !shown) {
+      shown = true; look.front = S.results.front;
+      S.looks = [look, ...S.looks.filter((l) => l.saree !== S.shot.saree || l.drape !== S.drape)].slice(0, 3);
+      showResult();
+    }
+    if (st.state === 'rejected') return fail(st.note || t('noSaree'), true);
+    if (st.state === 'failed') { if (!shown) return fail(st.note || t('kFailed')); break; }
+    if (st.state === 'done') break;
+  }
+  for (const v of ['back', 'side']) if (!S.results[v]) S.results[v] = 'failed';
+  if (shown) renderResult(); else if (runId === S.runId) fail(t('kFailed'));
+}
+
 async function makeAll() {
+  if (S.config?.provider === 'kaggle') return makeAllKaggle(++S.runId);
   const runId = ++S.runId;
   S.results = {}; S.view = 'front';
   show('s-making'); $('makeError').hidden = true;
@@ -175,7 +235,7 @@ function renderResult() {
 }
 document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
   S.view = b.dataset.view;
-  if (S.results[S.view] === 'failed') { // retry only this view
+  if (S.results[S.view] === 'failed' && S.config?.provider !== 'kaggle') { // retry only this view
     S.results[S.view] = null; const runId = S.runId;
     makeView(S.view, S.results.front, runId).then((img) => { S.results[b.dataset.view] = img; renderResult(); }).catch(() => { S.results[b.dataset.view] = 'failed'; renderResult(); });
   }

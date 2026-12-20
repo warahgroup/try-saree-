@@ -153,3 +153,11 @@ h1 { margin: 0; font: 600 30px/1.15 var(--serif); letter-spacing: .005em; color:
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 .howto .num, .steps li::before, .count { font-variant-numeric: lining-nums; }
 h1 { text-wrap: balance; }
+
+/* Free (Kaggle) route: a real progress bar, since it takes minutes */
+.kprog { display: flex; flex-direction: column; gap: 10px; }
+.ktrack { height: 2px; background: var(--line); position: relative; overflow: hidden; }
+.ktrack span { position: absolute; inset: 0 auto 0 0; width: 2%; background: var(--maroon); transition: width 1.2s var(--ease); }
+.kmeta { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.kmeta span:first-child { font: 500 italic 19px/1.3 var(--serif); }
+.kmeta span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }

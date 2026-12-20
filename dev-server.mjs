@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 try { for (const line of (await readFile(path.join(root, '.env'), 'utf8')).split('\n')) { const m = /^([A-Z_]+)=(.*)$/.exec(line.trim()); if (m && !process.env[m[1]]) process.env[m[1]] = m[2]; } } catch { /* no .env: demo mode */ }
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png' };
-const ROUTES = ['config', 'read', 'generate', 'check'];
+const ROUTES = ['config', 'read', 'generate', 'check', 'kstart', 'kstatus', 'kback', 'kimg'];
 
 export function wrapRes(res) {
   res.status = (c) => { res.statusCode = c; return res; };
