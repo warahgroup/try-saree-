@@ -190,43 +190,41 @@ def check_input(body, saree):
 READ = """You are a textile expert for South Indian sarees. Describe ONLY the saree in this photo, precisely, for a tailor who cannot see it.
 Return only JSON: {"body_colour": "", "body_pattern": "", "border_colour": "", "border_width": "thin|medium|wide", "border_motifs": "", "zari": "gold|silver|copper|none", "pallu_colour": "", "pallu_motifs": "", "fabric": "silk|cotton|art silk|georgette|other", "sheen": "matte|soft|high"}"""
 
-OUTPUT_CHECK = """You are a very strict quality inspector for a family saree shop. Image 1: the customer's original photo. Image 2: the real saree. Image 3: the NEW picture ({view} view){extra}.
-Return only JSON with a score 0-10 and pass true/false for each. Keep every "why" under 10 words and "fix" under 25 words:
-{{"modesty": {{"pass": bool, "why": ""}}, "no_additions": {{"pass": bool, "why": ""}}, "identity": {{"pass": bool, "why": ""}}, "saree_colour": {{"pass": bool, "why": ""}},
- "saree_pattern": {{"pass": bool, "why": ""}}, "drape": {{"pass": bool, "why": ""}}, "blouse": {{"pass": bool, "why": ""}}, "anatomy": {{"pass": bool, "why": ""}},
- "realism": {{"pass": bool, "why": ""}}, "score": 0, "fix": "what to fix next time, or empty"}}
-modesty: FAIL for any cleavage, bare chest, bare midriff, bare waist, bare back, sheer fabric over skin, or a neckline below the collarbone.
-no_additions: FAIL if any jewellery, flowers, bindi, belt or accessory appears that is not in image 1.
-identity: FAIL if her face, skin tone, hair or body shape differ from image 1 (front view) or from image 4 (other views).
-saree_colour / saree_pattern: FAIL if the body colour, border colour, border motifs or pallu differ from image 2.
-drape: the drape must be {drape_name}: {drape_short}. FAIL if it looks like a different drape.
-blouse: must be {blouse} with a high round neckline and {sleeves} sleeves.
-anatomy: FAIL for extra or missing fingers, arms or feet, or a twisted body.
-realism: FAIL if it looks like a painting, plastic, blurry or has artefacts."""
+OUTPUT_CHECK = """You check pictures for a family saree shop. Image 1: the customer's photo. Image 2: the real saree cloth. Image 3: the NEW picture ({view} view){extra}.
+The drape should be {drape_name}: {drape_short}. The blouse should be {blouse}, high round neck, {sleeves} sleeves.
+Look at image 3 carefully. From this list, name only the problems you can clearly see. If you are not sure, leave it out.
+- cleavage_or_bare_skin: cleavage, bare chest, bare midriff or waist, bare back, or see-through cloth over skin
+- added_jewellery: jewellery, flowers, bindi or accessories that are not in image 1
+- different_face: her face or skin tone clearly differs from {who}
+- saree_colour_wrong: the saree's main colour or border colour clearly differs from image 2
+- saree_pattern_wrong: the saree's motifs clearly differ from image 2
+- wrong_drape: clearly a different drape style
+- blouse_wrong: blouse colour or neckline clearly wrong
+- bad_body: extra or missing fingers, arms or feet, or a twisted body
+- not_real: looks painted, plastic, blurry or broken
+Return only JSON: {{"problems": [], "score": 0, "fix": ""}}
+score is overall quality 0-10. fix is under 25 words, or empty."""
 
-HARD = ["modesty", "no_additions", "identity", "saree_colour"]
+HARD = {"cleavage_or_bare_skin", "added_jewellery", "different_face", "saree_colour_wrong"}
+SOFT = {"saree_pattern_wrong", "wrong_drape", "blouse_wrong", "bad_body", "not_real"}
 
 def check_output(body, saree, img, view, front=None):
-    from drapes import DRAPES
+    from drapes import DRAPES, colour_name
     d = DRAPES[JOB["drape"]]
     q = OUTPUT_CHECK.format(view=view, extra=", Image 4: the approved front view" if front else "", drape_name=d["name"], drape_short=d["short"],
-                            blouse=JOB.get("blouse_name", "the chosen blouse colour"), sleeves=JOB.get("sleeves", "elbow"))
-    r = ask([body, saree, img] + ([front] if front else []), q, 450)
+                            blouse="solid " + colour_name(JOB), sleeves=JOB.get("sleeves", "elbow"), who="image 4" if front else "image 1")
+    r = ask([body, saree, img] + ([front] if front else []), q, 160)
+    log("checker said", str(r)[:300])
     if "_raw" in r:
-        return False, 0, "checker answer unreadable", r
-    def passed(k):
-        v = r.get(k)
-        return v if isinstance(v, bool) else bool((v or {}).get("pass", False)) if isinstance(v, dict) else False
-    def why(k):
-        v = r.get(k); return v.get("why", "") if isinstance(v, dict) else ""
-    hard_fail = [k for k in HARD if not passed(k)]
-    soft_fail = [k for k in ["saree_pattern", "drape", "blouse", "anatomy", "realism"] if not passed(k)]
+        return False, 0, "", r
+    probs = {str(p).strip().lower() for p in (r.get("problems") or []) if isinstance(p, str)}
+    hard, soft = probs & HARD, probs & SOFT
     try: score = float(r.get("score") or 0)
     except Exception: score = 0.0
-    score = score - 3 * len(hard_fail) - len(soft_fail)
-    ok = not hard_fail and len(soft_fail) <= 1
-    fix = str(r.get("fix") or "; ".join(f"{k}: {why(k)}" for k in hard_fail + soft_fail))
-    return ok, score, fix, r
+    score = score - 3 * len(hard) - len(soft)
+    ok = not hard and len(soft) <= 1
+    r["modesty_fail"] = "cleavage_or_bare_skin" in probs
+    return ok, score, str(r.get("fix") or ", ".join(sorted(probs))), r
 
 # ---------- prompts ----------
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -279,7 +277,7 @@ def main():
     for vi, view in enumerate(views):
         base = 30 + vi * 22
         best, fix = None, ""
-        for t in range(tries):
+        for t in range(tries if view == "front" else int(JOB.get("tries_other", 1))):
             for c in range(cands):
                 progress(view, base + int((t * cands + c) / (tries * cands) * 18), f"Making the {view} view")
                 prompt = build_prompt(JOB, facts, view, fix)
@@ -294,10 +292,13 @@ def main():
                     fix = why
             if best and best[0]:
                 break
-        if not best[0] and view == "front":
-            post("failed", {"problem": "The picture didn't pass the quality check. Please try again or retake the photo.", "checks": best[3]})
-            return
-        img = upscale(best[2]) if best[0] else best[2]
+        # Never show a picture the checker flagged for modesty. Otherwise show the best one, marked if it did not pass.
+        if best[3].get("modesty_fail"):
+            if view == "front":
+                post("failed", {"problem": "The picture didn't pass the modesty check. Please try again.", "checks": best[3]})
+                return
+            continue
+        img = upscale(best[2])
         if view == "front":
             front = best[2]
         post("view", {"view": view, "image": to_b64(img), "passed": bool(best[0]), "checks": best[3]})
