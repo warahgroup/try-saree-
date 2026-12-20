@@ -3,7 +3,7 @@ import os, sys, time, subprocess, json
 T0 = time.time()
 def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
 subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv; df -h /kaggle/working /tmp | tail -2; free -g | head -2", shell=True)
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "git+https://github.com/huggingface/diffusers", "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "huggingface_hub[hf_transfer]"], check=True)
+if not os.environ.get("SKIP_PIP"): subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "git+https://github.com/huggingface/diffusers", "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "huggingface_hub[hf_transfer]"], check=True)
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 log("installed")
 import torch
@@ -28,12 +28,19 @@ try:
     STEPS = 4; log("lightning lora loaded")
 except Exception as e:
     STEPS = 20; log("LORA FAILED, using 20 steps:", repr(e)[:400])
-pipe.vae.to(torch.float32)
+if os.environ.get("VAE32") == "1":
+    pipe.vae.to(torch.float32)
+    _enc, _dec = pipe.vae.encode, pipe.vae.decode
+    pipe.vae.encode = lambda x, *a, **k: _enc(x.float(), *a, **k)
+    def _d(z, *a, **k):
+        out = _dec(z.float(), *a, **k)
+        return out
+    pipe.vae.decode = _d
 pipe.enable_model_cpu_offload()
 log("pipeline ready")
 
-person = load_image(os.environ.get("PERSON", "https://raw.githubusercontent.com/warahgroup/try-saree-/main/kaggle/test/person.jpg"))
-saree = load_image(os.environ.get("SAREE", "https://raw.githubusercontent.com/warahgroup/try-saree-/main/kaggle/test/saree.jpg"))
+person = load_image(os.environ.get("PERSON", "https://images.pexels.com/photos/35445207/pexels-photo-35445207.jpeg?w=1024"))
+saree = load_image(os.environ.get("SAREE", "https://images.pexels.com/photos/10317113/pexels-photo-10317113.jpeg?w=1024"))
 prompt = ("Image 1 is a woman. Image 2 is a saree fabric. Dress the woman from image 1 in the saree from image 2, draped in the Nivi style: "
           "neat front pleats tucked at the waist, the pallu goes over her left shoulder and falls down her back. She wears a matching short-sleeved blouse with a high round neckline. "
           "Keep her face, hair, skin tone, body shape, pose and background exactly the same. Keep the saree's exact colours, border and pattern. Fully covered chest, no jewellery added.")

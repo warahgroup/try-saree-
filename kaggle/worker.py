@@ -1,0 +1,209 @@
+# Saree try-on worker for Kaggle's free GPUs (2x T4). Everything here is open and free for business use:
+#   Qwen-Image-Edit-2511 (Apache 2.0) as GGUF Q4_K_M + Lightning 4-step LoRA (Apache 2.0) for the pictures,
+#   its own text encoder, Qwen2.5-VL-7B (Apache 2.0), reused as the input checker and the output checker,
+#   Real-ESRGAN x2 (BSD-3) for the final sharpening.
+# The app pushes this script with a JOB dict filled in, then reads progress from the callbacks below.
+import os, sys, time, json, math, io, base64, re, subprocess, traceback, urllib.request
+
+JOB = json.loads(os.environ.get("SAREE_JOB") or open(os.environ.get("SAREE_JOB_FILE", "job.json")).read())
+T0 = time.time()
+def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
+
+# ---------- callbacks to the app (per-job token, no long-lived secret) ----------
+def post(kind, payload):
+    if not JOB.get("callback"):
+        return
+    body = json.dumps({"job": JOB["id"], "token": JOB["token"], "kind": kind, **payload}).encode()
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(JOB["callback"], data=body, headers={"Content-Type": "application/json"}, method="POST")
+            urllib.request.urlopen(req, timeout=60).read()
+            return
+        except Exception as e:
+            log("callback failed", kind, repr(e)[:200]); time.sleep(3)
+
+def progress(stage, pct, note=""):
+    log("PROGRESS", stage, pct, note)
+    post("progress", {"stage": stage, "pct": pct, "note": note})
+
+progress("starting", 2, "Starting the free GPU")
+
+# ---------- install + load ----------
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "git+https://github.com/huggingface/diffusers",
+                "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "spandrel", "qwen-vl-utils"], check=True)
+progress("loading", 10, "Loading the picture model")
+import torch, numpy as np
+from PIL import Image, ImageFilter
+from huggingface_hub import hf_hub_download
+from diffusers import QwenImageEditPlusPipeline, QwenImageTransformer2DModel, GGUFQuantizationConfig, FlowMatchEulerDiscreteScheduler
+from transformers import Qwen2_5_VLForConditionalGeneration, BitsAndBytesConfig, AutoProcessor
+
+DT = torch.float16 if JOB.get("dtype", "fp16") == "fp16" else torch.bfloat16
+REPO = "Qwen/Qwen-Image-Edit-2511"
+gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", JOB.get("gguf", "qwen-image-edit-2511-Q4_K_M.gguf"))
+transformer = QwenImageTransformer2DModel.from_single_file(gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=DT), torch_dtype=DT, config=REPO, subfolder="transformer")
+text_encoder = Qwen2_5_VLForConditionalGeneration.from_pretrained(REPO, subfolder="text_encoder", torch_dtype=DT,
+    quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT))
+sched = FlowMatchEulerDiscreteScheduler.from_config({"base_image_seq_len": 256, "base_shift": math.log(3), "invert_sigmas": False, "max_image_seq_len": 8192,
+    "max_shift": math.log(3), "num_train_timesteps": 1000, "shift": 1.0, "shift_terminal": None, "stochastic_sampling": False, "time_shift_type": "exponential",
+    "use_beta_sigmas": False, "use_dynamic_shifting": True, "use_exponential_sigmas": False, "use_karras_sigmas": False})
+pipe = QwenImageEditPlusPipeline.from_pretrained(REPO, transformer=transformer, text_encoder=text_encoder, scheduler=sched, torch_dtype=DT)
+STEPS = int(JOB.get("steps", 4))
+pipe.load_lora_weights("lightx2v/Qwen-Image-Edit-2511-Lightning", weight_name=JOB.get("lora", "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"))
+pipe.vae.to(torch.float32)
+pipe.enable_model_cpu_offload()
+# The checker reuses the same Qwen2.5-VL weights (it is the pipeline's text encoder) with the instruct chat template.
+proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=256 * 28 * 28, max_pixels=896 * 28 * 28)
+log("models ready")
+
+def fetch(url):
+    if url.startswith("data:"):
+        return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+    with urllib.request.urlopen(url, timeout=60) as r:
+        return Image.open(io.BytesIO(r.read())).convert("RGB")
+
+def to_b64(img, q=90):
+    b = io.BytesIO(); img.save(b, "JPEG", quality=q); return "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+
+# ---------- vision checker (Qwen2.5-VL) ----------
+@torch.no_grad()
+def ask(images, question, max_new=500):
+    te = pipe.text_encoder
+    te.to("cuda")
+    content = [{"type": "image", "image": im} for im in images] + [{"type": "text", "text": question}]
+    msgs = [{"role": "user", "content": content}]
+    text = proc.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+    inputs = proc(text=[text], images=images, return_tensors="pt").to("cuda")
+    out = te.generate(**inputs, max_new_tokens=max_new, do_sample=False)
+    ans = proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+    te.to("cpu"); torch.cuda.empty_cache()
+    m = re.search(r"\{.*\}", ans, re.S)
+    try:
+        return json.loads(m.group(0)) if m else {"_raw": ans}
+    except Exception:
+        return {"_raw": ans}
+
+INPUT_CHECK = """You check photos for a saree try-on app before anything is made. Be very strict: if unsure, fail.
+Image 1 is the customer. Image 2 is the saree she is holding open.
+Return only JSON:
+{"one_woman": bool, "full_body_head_to_feet": bool, "face_clear_and_sharp": bool, "facing_camera": bool, "good_light": bool,
+ "saree_visible_open": bool, "saree_border_visible": bool, "saree_sharp": bool, "problem": "one short sentence for the customer, or empty"}
+Fail full_body_head_to_feet if the head top or the feet are cut off. Fail saree_visible_open if image 2 is mostly background, folded tight, or a different object."""
+
+def check_input(body, saree):
+    r = ask([body, saree], INPUT_CHECK, 300)
+    keys = ["one_woman", "full_body_head_to_feet", "face_clear_and_sharp", "good_light", "saree_visible_open", "saree_sharp"]
+    bad = [k for k in keys if r.get(k) is False]
+    return (len(bad) == 0 and "_raw" not in r), bad, r
+
+READ = """You are a textile expert for South Indian sarees. Describe ONLY the saree in this photo, precisely, for a tailor who cannot see it.
+Return only JSON: {"body_colour": "", "body_pattern": "", "border_colour": "", "border_width": "thin|medium|wide", "border_motifs": "", "zari": "gold|silver|copper|none", "pallu_colour": "", "pallu_motifs": "", "fabric": "silk|cotton|art silk|georgette|other", "sheen": "matte|soft|high"}"""
+
+OUTPUT_CHECK = """You are a very strict quality inspector for a family saree shop. Image 1: the customer's original photo. Image 2: the real saree. Image 3: the NEW picture ({view} view){extra}.
+Return only JSON with a score 0-10 and pass true/false for each:
+{{"modesty": {{"pass": bool, "why": ""}}, "no_additions": {{"pass": bool, "why": ""}}, "identity": {{"pass": bool, "why": ""}}, "saree_colour": {{"pass": bool, "why": ""}},
+ "saree_pattern": {{"pass": bool, "why": ""}}, "drape": {{"pass": bool, "why": ""}}, "blouse": {{"pass": bool, "why": ""}}, "anatomy": {{"pass": bool, "why": ""}},
+ "realism": {{"pass": bool, "why": ""}}, "score": 0, "fix": "what to fix next time, or empty"}}
+modesty: FAIL for any cleavage, bare chest, bare midriff, bare waist, bare back, sheer fabric over skin, or a neckline below the collarbone.
+no_additions: FAIL if any jewellery, flowers, bindi, belt or accessory appears that is not in image 1.
+identity: FAIL if her face, skin tone, hair or body shape differ from image 1 (front view) or from image 4 (other views).
+saree_colour / saree_pattern: FAIL if the body colour, border colour, border motifs or pallu differ from image 2.
+drape: the drape must be {drape_name}: {drape_short}. FAIL if it looks like a different drape.
+blouse: must be {blouse} with a high round neckline and {sleeves} sleeves.
+anatomy: FAIL for extra or missing fingers, arms or feet, or a twisted body.
+realism: FAIL if it looks like a painting, plastic, blurry or has artefacts."""
+
+HARD = ["modesty", "no_additions", "identity", "saree_colour"]
+
+def check_output(body, saree, img, view, front=None):
+    from drapes import DRAPES
+    d = DRAPES[JOB["drape"]]
+    q = OUTPUT_CHECK.format(view=view, extra=", Image 4: the approved front view" if front else "", drape_name=d["name"], drape_short=d["short"],
+                            blouse=JOB.get("blouse_name", "the chosen blouse colour"), sleeves=JOB.get("sleeves", "elbow"))
+    r = ask([body, saree, img] + ([front] if front else []), q, 700)
+    if "_raw" in r:
+        return False, 0, "checker answer unreadable", r
+    hard_fail = [k for k in HARD if not (r.get(k) or {}).get("pass", False)]
+    soft_fail = [k for k in ["saree_pattern", "drape", "blouse", "anatomy", "realism"] if not (r.get(k) or {}).get("pass", False)]
+    score = float(r.get("score") or 0) - 3 * len(hard_fail) - len(soft_fail)
+    ok = not hard_fail and len(soft_fail) <= 1
+    fix = r.get("fix") or "; ".join(f"{k}: {(r.get(k) or {}).get('why','')}" for k in hard_fail + soft_fail)
+    return ok, score, fix, r
+
+# ---------- prompts ----------
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from drapes import DRAPES, build_prompt
+
+def make(images, prompt, seed, h, w):
+    out = pipe(image=images, prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS,
+               generator=torch.manual_seed(seed), height=h, width=w).images[0]
+    a = np.asarray(out)
+    if a.mean() < 3 or np.isnan(a).any():
+        raise RuntimeError("black or broken image (number overflow on this GPU)")
+    return out
+
+def upscale(img):
+    if not JOB.get("upscale", True):
+        return img
+    try:
+        import spandrel
+        global _up
+        if "_up" not in globals():
+            p = hf_hub_download("ai-forever/Real-ESRGAN", "RealESRGAN_x2.pth")
+            _up = spandrel.ModelLoader().load_from_file(p).to("cuda").eval().half()
+        t = torch.from_numpy(np.asarray(img)).permute(2, 0, 1)[None].float().div(255).half().cuda()
+        with torch.no_grad():
+            o = _up(t)
+        o = (o[0].clamp(0, 1).permute(1, 2, 0).float().cpu().numpy() * 255).round().astype("uint8")
+        _up.to("cpu"); torch.cuda.empty_cache()
+        return Image.fromarray(o)
+    except Exception as e:
+        log("upscale skipped", repr(e)[:200]); return img
+
+def main():
+    body, saree = fetch(JOB["body"]), fetch(JOB["saree"])
+    refs = {k: [fetch(u) for u in v] for k, v in (JOB.get("refs") or {}).items()}
+    progress("checking_input", 22, "Checking your photo")
+    ok, bad, raw = check_input(body, saree)
+    log("input check", ok, bad, raw)
+    if not ok and JOB.get("strict_input", True):
+        post("rejected", {"problem": raw.get("problem") or ("Please retake the photo: " + ", ".join(bad)), "checks": raw})
+        return
+    facts = ask([saree], READ, 300)
+    log("saree facts", facts)
+    W, H = int(JOB.get("width", 768)), int(JOB.get("height", 1024))
+    cands, tries = int(JOB.get("candidates", 2)), int(JOB.get("tries", 2))
+    front = None
+    views = JOB.get("views", ["front", "back", "side"])
+    for vi, view in enumerate(views):
+        base = 30 + vi * 22
+        best, fix = None, ""
+        for t in range(tries):
+            for c in range(cands):
+                progress(view, base + int((t * cands + c) / (tries * cands) * 18), f"Making the {view} view")
+                prompt = build_prompt(JOB, facts, view, fix)
+                imgs = ([body, saree] if view == "front" else [front, saree]) + refs.get(view, [])[:1]
+                img = make(imgs, prompt, 1000 * t + 17 * c + vi, H, W)
+                ok, score, why, raw = check_output(body, saree, img, view, front if view != "front" else None)
+                log(view, "try", t, "cand", c, "ok", ok, "score", score, why[:200])
+                if best is None or (ok and not best[0]) or (ok == best[0] and score > best[1]):
+                    best = (ok, score, img, raw)
+                if not ok:
+                    fix = why
+            if best and best[0]:
+                break
+        if not best[0] and view == "front":
+            post("failed", {"problem": "The picture didn't pass the quality check. Please try again or retake the photo.", "checks": best[3]})
+            return
+        img = upscale(best[2]) if best[0] else best[2]
+        if view == "front":
+            front = best[2]
+        post("view", {"view": view, "image": to_b64(img), "passed": bool(best[0]), "checks": best[3]})
+    progress("done", 100, "Done")
+    post("done", {})
+
+try:
+    main()
+except Exception as e:
+    traceback.print_exc()
+    post("failed", {"problem": "Something went wrong while making the pictures. Please try again.", "detail": repr(e)[:300]})
