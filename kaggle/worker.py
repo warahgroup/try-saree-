@@ -147,7 +147,8 @@ log("models ready")
 def fetch(url):
     if url.startswith("data:"):
         return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
-    with urllib.request.urlopen(url, timeout=60) as r:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 saree-tryon-worker"})
+    with urllib.request.urlopen(req, timeout=60) as r:
         return Image.open(io.BytesIO(r.read())).convert("RGB")
 
 def to_b64(img, q=90):
