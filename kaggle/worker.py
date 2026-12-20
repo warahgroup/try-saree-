@@ -183,7 +183,7 @@ saree_fabric_visible: true if image 2 is mostly saree cloth (any part of it); fa
 def check_input(body, saree):
     r = ask([body, saree], INPUT_CHECK, 300)
     # Only clear problems stop the customer; the rest is logged.
-    keys = JOB.get("input_keys", ["one_woman", "face_clear_and_sharp", "saree_fabric_visible", "full_body_head_to_feet"])
+    keys = JOB.get("input_keys", ["one_woman", "face_clear_and_sharp", "saree_fabric_visible"])
     bad = [k for k in keys if r.get(k) is False]
     return (len(bad) == 0 and "_raw" not in r), bad, r
 
@@ -266,7 +266,9 @@ def main():
     ok, bad, raw = check_input(body, saree)
     log("input check", ok, bad, raw)
     if not ok and JOB.get("strict_input", True):
-        post("rejected", {"problem": raw.get("problem") or ("Please retake the photo: " + ", ".join(bad)), "checks": raw})
+        plain = {"one_woman": "Only one person should be in the photo.", "face_clear_and_sharp": "Her face needs to be clear and in focus.",
+                 "saree_fabric_visible": "Hold the saree open inside the box so the cloth fills it."}
+        post("rejected", {"problem": " ".join(plain.get(k, "") for k in bad).strip() or str(raw.get("problem") or "Please retake the photo."), "checks": raw})
         return
     facts = ask([saree], READ, 300)
     log("saree facts", facts)

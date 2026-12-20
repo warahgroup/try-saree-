@@ -181,8 +181,8 @@ export async function shotFromFiles(files) {
   const ims = await Promise.all([...files].slice(0, 2).map(load));
   let body, saree, full;
   if (ims.length === 2) {
-    const [a, b] = ims, bw = Math.min(a.naturalWidth, a.naturalHeight * 0.75), bh = Math.min(a.naturalHeight, bw / 0.75);
-    body = cut(a, (a.naturalWidth - bw) / 2, (a.naturalHeight - bh) / 2, bw, bh, 1280);
+    const [a, b] = ims;
+    body = cut(a, 0, 0, a.naturalWidth, a.naturalHeight, 1280); // keep her whole photo: head and feet stay in
     saree = cut(b, 0, 0, b.naturalWidth, b.naturalHeight, 1600);
     full = cut(a, 0, 0, a.naturalWidth, a.naturalHeight, 1280);
   } else {
