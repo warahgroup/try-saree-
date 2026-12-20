@@ -107,12 +107,14 @@ def build_prompt(job, facts, view, fix=""):
     contrast = (f" The blouse is solid {cn}, the same colour as the saree body, with no pattern." if matching
                 else f" The blouse is solid {cn}, clearly a different colour from the saree body, with no pattern.")
     blouse = (f"Blouse: solid {cn} colour,"
-              f"high round neckline at the base of the neck covering the collarbone, {SLEEVE.get(job.get('sleeves', 'elbow'))} sleeves, plain fitted, no cut-outs.")
+              f"high round neckline at the base of the neck covering the collarbone, {SLEEVE.get(job.get('sleeves', 'elbow'))} sleeves, plain fitted, no cut-outs. "
+              "The blouse is long: it reaches down to the saree's waistband, so no skin at all shows between the blouse and the saree.")
     if view == "front":
         p = ("Image 1 is a photo of a woman. Image 2 is the saree she wants to try on. "
              "Edit image 1: dress this same woman in this saree. Change only her clothes."
              f"{contrast} "
-             "Keep her face, expression, skin tone, hair, body shape, height, the background, lighting and camera angle exactly as in image 1. "
+             "Keep her face exactly as in image 1: the same eyes, nose, lips, face shape, skin tone and expression; do not beautify her or make her look like a model. "
+             "Keep her head turn, pose, hair, body shape, height, the background, lighting and camera angle exactly as in image 1. "
              "If one arm is stretched out holding cloth, lower it naturally to her side. "
              f"{saree_line(facts)} "
              f"Drape: {d['name']}. {d['front']} {blouse} {RULES} "

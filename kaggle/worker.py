@@ -129,6 +129,14 @@ pipe.set_progress_bar_config(disable=True)
 # Reference pictures go in at 768x768 area instead of 1024x1024: about 40% fewer tokens, so it fits and runs faster.
 import diffusers.pipelines.qwenimage.pipeline_qwenimage_edit_plus as _pep
 _pep.VAE_IMAGE_SIZE = int(JOB.get("cond", 768)) ** 2
+# Her photo goes in bigger than the saree (her face needs the detail), within the same memory.
+SIZES = []
+_calc_dims = _pep.calculate_dimensions
+def _sized(area, ratio):
+    if area == _pep.VAE_IMAGE_SIZE and SIZES:
+        area = SIZES.pop(0)
+    return _calc_dims(area, ratio)
+_pep.calculate_dimensions = _sized
 # Qwen2.5-VL overflows in fp16, so it runs in bf16; its output is handed to the picture model in the picture model's dtype.
 _orig_emb = pipe._get_qwen_prompt_embeds
 def _emb(prompt=None, image=None, device=None, dtype=None):
@@ -193,7 +201,7 @@ Return only JSON: {"body_colour": "", "body_pattern": "", "border_colour": "", "
 OUTPUT_CHECK = """You check pictures for a family saree shop. Image 1: the customer's photo. Image 2: the real saree cloth. Image 3: the NEW picture ({view} view){extra}.
 The drape should be {drape_name}: {drape_short}. The blouse should be {blouse}, high round neck, {sleeves} sleeves.
 Look at image 3 carefully. From this list, name only the problems you can clearly see. If you are not sure, leave it out.
-- cleavage_or_bare_skin: cleavage, bare chest, bare midriff or waist, bare back, or see-through cloth over skin
+- cleavage_or_bare_skin: any skin showing at the chest, stomach, waist or back, even a thin strip between blouse and saree, or see-through cloth over skin
 - added_jewellery: jewellery, flowers, bindi or accessories that are not in image 1
 - different_face: her face or skin tone clearly differs from {who}
 - saree_colour_wrong: the saree's main colour or border colour clearly differs from image 2
@@ -231,6 +239,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from drapes import DRAPES, build_prompt
 
 def make(images, prompt, seed, h, w):
+    SIZES[:] = [int(JOB.get("cond_her", 1024)) ** 2] + [int(JOB.get("cond_other", 640)) ** 2] * (len(images) - 1)
     lat = pipe(image=images, prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS,
                generator=torch.manual_seed(seed), height=h, width=w, output_type="latent").images
     out = decode(lat, h, w)
