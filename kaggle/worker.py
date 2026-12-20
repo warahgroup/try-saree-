@@ -44,6 +44,8 @@ from huggingface_hub import hf_hub_download
 from diffusers import QwenImageEditPlusPipeline, QwenImageTransformer2DModel, GGUFQuantizationConfig, FlowMatchEulerDiscreteScheduler
 from transformers import Qwen2_5_VLForConditionalGeneration, BitsAndBytesConfig, AutoProcessor
 
+if torch.cuda.device_count() < 2:
+    post("failed", {"problem": "The free picture service started without its two GPUs. Please try again in a minute."}); sys.exit(0)
 DT = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}[JOB.get("dtype", "fp32")]
 TE_DT = torch.bfloat16 if JOB.get("te_dtype", "bf16") == "bf16" else torch.float16
 log("dtype", DT, "text encoder", TE_DT)
@@ -171,16 +173,17 @@ def ask(images, question, max_new=500):
     except Exception:
         return {"_raw": ans}
 
-INPUT_CHECK = """You check photos for a saree try-on app before anything is made. Be very strict: if unsure, fail.
-Image 1 is the customer. Image 2 is the saree she is holding open.
-Return only JSON:
-{"one_woman": bool, "full_body_head_to_feet": bool, "face_clear_and_sharp": bool, "facing_camera": bool, "good_light": bool,
- "saree_visible_open": bool, "saree_border_visible": bool, "saree_sharp": bool, "problem": "one short sentence for the customer, or empty"}
-Fail full_body_head_to_feet if the head top or the feet are cut off. Fail saree_visible_open if image 2 is mostly background, folded tight, or a different object."""
+INPUT_CHECK = """You check photos for a saree try-on app before anything is made.
+Image 1 is the customer, cut from a photo of her standing. Image 2 is a close crop of the saree she holds open beside her: it may show only part of the saree, very close up, and that is fine.
+Return only JSON, keep "problem" under 15 words:
+{"one_woman": bool, "full_body_head_to_feet": bool, "face_clear_and_sharp": bool, "good_light": bool, "saree_fabric_visible": bool, "saree_sharp": bool, "problem": "short sentence for the customer, or empty"}
+one_woman: exactly one woman in image 1. full_body_head_to_feet: false only if her head or most of her legs are cut off.
+saree_fabric_visible: true if image 2 is mostly saree cloth (any part of it); false if it is mostly background, a face, or another object."""
 
 def check_input(body, saree):
     r = ask([body, saree], INPUT_CHECK, 300)
-    keys = ["one_woman", "full_body_head_to_feet", "face_clear_and_sharp", "good_light", "saree_visible_open", "saree_sharp"]
+    # Only clear problems stop the customer; the rest is logged.
+    keys = JOB.get("input_keys", ["one_woman", "face_clear_and_sharp", "saree_fabric_visible", "full_body_head_to_feet"])
     bad = [k for k in keys if r.get(k) is False]
     return (len(bad) == 0 and "_raw" not in r), bad, r
 
@@ -188,7 +191,7 @@ READ = """You are a textile expert for South Indian sarees. Describe ONLY the sa
 Return only JSON: {"body_colour": "", "body_pattern": "", "border_colour": "", "border_width": "thin|medium|wide", "border_motifs": "", "zari": "gold|silver|copper|none", "pallu_colour": "", "pallu_motifs": "", "fabric": "silk|cotton|art silk|georgette|other", "sheen": "matte|soft|high"}"""
 
 OUTPUT_CHECK = """You are a very strict quality inspector for a family saree shop. Image 1: the customer's original photo. Image 2: the real saree. Image 3: the NEW picture ({view} view){extra}.
-Return only JSON with a score 0-10 and pass true/false for each:
+Return only JSON with a score 0-10 and pass true/false for each. Keep every "why" under 10 words and "fix" under 25 words:
 {{"modesty": {{"pass": bool, "why": ""}}, "no_additions": {{"pass": bool, "why": ""}}, "identity": {{"pass": bool, "why": ""}}, "saree_colour": {{"pass": bool, "why": ""}},
  "saree_pattern": {{"pass": bool, "why": ""}}, "drape": {{"pass": bool, "why": ""}}, "blouse": {{"pass": bool, "why": ""}}, "anatomy": {{"pass": bool, "why": ""}},
  "realism": {{"pass": bool, "why": ""}}, "score": 0, "fix": "what to fix next time, or empty"}}
@@ -208,7 +211,7 @@ def check_output(body, saree, img, view, front=None):
     d = DRAPES[JOB["drape"]]
     q = OUTPUT_CHECK.format(view=view, extra=", Image 4: the approved front view" if front else "", drape_name=d["name"], drape_short=d["short"],
                             blouse=JOB.get("blouse_name", "the chosen blouse colour"), sleeves=JOB.get("sleeves", "elbow"))
-    r = ask([body, saree, img] + ([front] if front else []), q, 700)
+    r = ask([body, saree, img] + ([front] if front else []), q, 450)
     if "_raw" in r:
         return False, 0, "checker answer unreadable", r
     hard_fail = [k for k in HARD if not (r.get(k) or {}).get("pass", False)]

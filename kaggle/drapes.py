@@ -86,13 +86,32 @@ def saree_line(f):
             f"{f.get('fabric', 'silk')} with {f.get('sheen', 'soft')} sheen. Do not change any colour and do not invent new motifs.")
 
 
+NAMED = {"maroon": (107, 20, 36), "deep red": (150, 20, 30), "red": (200, 30, 40), "pink": (230, 110, 160), "magenta": (190, 30, 120),
+         "orange": (230, 120, 30), "mustard yellow": (205, 160, 40), "yellow": (240, 210, 60), "gold": (200, 160, 70), "cream": (240, 228, 200),
+         "white": (245, 245, 245), "black": (20, 20, 20), "grey": (128, 128, 128), "bottle green": (20, 90, 50), "green": (40, 150, 70),
+         "parrot green": (120, 190, 40), "teal": (0, 128, 128), "peacock blue": (0, 90, 120), "navy blue": (20, 30, 90), "royal blue": (40, 70, 180),
+         "sky blue": (120, 180, 230), "purple": (100, 40, 140), "lavender": (180, 150, 210), "brown": (110, 70, 40), "copper": (180, 100, 60)}
+
+def colour_name(job):
+    name = (job.get("blouse_name") or "").strip()
+    h = job.get("blouse_hex") or ""
+    if len(h) == 7 and h.startswith("#") and (not name or name.lower().startswith(("custom", "matching")) or "#" in name):
+        rgb = tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+        name = min(NAMED, key=lambda k: sum((a - b) ** 2 for a, b in zip(NAMED[k], rgb)))
+    return name or "matching"
+
 def build_prompt(job, facts, view, fix=""):
     d = DRAPES[job["drape"]]
-    blouse = (f"Blouse: {job.get('blouse_name', 'matching')} colour ({job.get('blouse_hex', '')}), "
+    cn = colour_name(job)
+    matching = (job.get("blouse_name") or "").strip().lower().startswith("matching") or cn.lower() == "matching"
+    contrast = (f" The blouse is solid {cn}, the same colour as the saree body, with no pattern." if matching
+                else f" The blouse is solid {cn}, clearly a different colour from the saree body, with no pattern.")
+    blouse = (f"Blouse: solid {cn} colour,"
               f"high round neckline at the base of the neck covering the collarbone, {SLEEVE.get(job.get('sleeves', 'elbow'))} sleeves, plain fitted, no cut-outs.")
     if view == "front":
         p = ("Image 1 is a photo of a woman. Image 2 is the saree she wants to try on. "
-             "Edit image 1: dress this same woman in this saree. Change only her clothes. "
+             "Edit image 1: dress this same woman in this saree. Change only her clothes."
+             f"{contrast} "
              "Keep her face, expression, skin tone, hair, body shape, height, the background, lighting and camera angle exactly as in image 1. "
              "If one arm is stretched out holding cloth, lower it naturally to her side. "
              f"{saree_line(facts)} "
@@ -101,7 +120,7 @@ def build_prompt(job, facts, view, fix=""):
     else:
         what = "directly from behind" if view == "back" else "from her left side in profile"
         p = ("Image 1 is a woman wearing a saree, seen from the front. Image 2 is the same saree's fabric. "
-             f"Show this same woman in the same saree, same drape, same blouse and same colours, now seen {what}. "
+             f"Show this same woman in the same saree, same drape, same {cn} blouse and same colours, now seen {what}. "
              "Keep her body shape, height, hair, skin tone and the background style. "
              f"{saree_line(facts)} Drape: {d['name']}. {d[view]} {blouse} {RULES} Photorealistic full-body photo.")
     if fix:
