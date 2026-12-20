@@ -1,0 +1,4 @@
+{"id": "nbtest", "token": "x", "callback": "", "drape": "nivi", "blouse_name": "maroon", "blouse_hex": "#6B1424", "sleeves": "elbow",
+ "body": "https://images.pexels.com/photos/35445207/pexels-photo-35445207.jpeg?w=1024",
+ "saree": "https://images.pexels.com/photos/10317113/pexels-photo-10317113.jpeg?w=1024",
+ "views": ["front", "back", "side"], "candidates": 1, "tries": 2, "upscale": true, "strict_input": false}

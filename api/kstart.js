@@ -17,7 +17,7 @@ export default function handler(req, res) {
       body: `${host}/api/kback?job=${id}&token=${token}&file=body`, saree: `${host}/api/kback?job=${id}&token=${token}&file=saree`,
       drape: pick(b.drape, DRAPE_IDS, 'nivi'), sleeves: pick(b.sleeves, ['elbow', 'threequarter', 'full'], 'elbow'),
       blouse_name: cleanText(b.blouseName, 40) || 'matching', blouse_hex: /^#[0-9a-fA-F]{6}$/.test(b.blouseHex || '') ? b.blouseHex : '',
-      views: ['front', 'back', 'side'], candidates: Number(process.env.KAGGLE_CANDIDATES || 2), tries: 2, upscale: true
+      views: ['front', 'back', 'side'], candidates: Number(process.env.KAGGLE_CANDIDATES || 1), tries: 2, upscale: true
     };
     await putJson(`jobs/${id}/meta.json`, { id, tokenHash: hash(token), keyHash: hash(key), drape: job.drape, created: Date.now() });
     await writeStatus(id, { kind: 'progress', stage: 'queued', pct: 1, note: 'Waiting for a free GPU' });
