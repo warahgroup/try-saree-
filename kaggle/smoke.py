@@ -76,14 +76,15 @@ pipe._get_qwen_prompt_embeds = _emb
 # fp16 guards: T4 has no fast bf16, and Qwen-Image overflows fp16 in places. Clamp every linear/block output so an
 # overflow can't turn into inf/NaN, and count where it happened.
 HITS = {}
-def _guard(name):
+def _guard(name, count):
     def hook(mod, inp, out):
         def fix(t):
             if isinstance(t, torch.Tensor) and t.dtype == torch.float16:
-                k = (name, t.device.index)
-                if k not in HITS: HITS[k] = torch.zeros((), device=t.device)
-                HITS[k] += (~torch.isfinite(t)).sum() + (t.abs() > 6e4).sum()
-                return torch.nan_to_num(t, nan=0.0, posinf=6e4, neginf=-6e4).clamp_(-6e4, 6e4)
+                if count:
+                    m = torch.maximum(t.amax().float().abs(), t.amin().float().abs())
+                    k = (name, t.device.index)
+                    HITS[k] = torch.maximum(HITS[k], m) if k in HITS else m
+                return torch.nan_to_num_(t, nan=0.0, posinf=6e4, neginf=-6e4)
             return t
         if isinstance(out, tuple): return tuple(fix(t) for t in out)
         return fix(out)
@@ -91,7 +92,7 @@ def _guard(name):
 if DT == torch.float16 and os.environ.get("GUARD", "1") == "1":
     for _n, _m in pipe.transformer.named_modules():
         if isinstance(_m, torch.nn.Linear) or _n.count(".") == 1 and _n.startswith("transformer_blocks."):
-            _m.register_forward_hook(_guard(_n))
+            _m.register_forward_hook(_guard(_n, not isinstance(_m, torch.nn.Linear)))
     log("fp16 guards on")
 _venc = pipe.vae.encode
 def _vae_encode(x, *a, **kw):
@@ -119,8 +120,8 @@ for i in range(2):
     t = time.time()
     lat = pipe(image=[person, saree], prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS, generator=torch.manual_seed(42 + i), height=1024, width=768, output_type="latent").images
     out = decode(lat, 1024, 768)
-    top = sorted(((v.item(), k) for k, v in HITS.items() if v.item() > 0), reverse=True)[:8]
-    log("overflow spots:", top); HITS.clear()
+    top = sorted(((round(v.item()), k[0]) for k, v in HITS.items()), reverse=True)[:6]
+    log("largest block outputs:", top); HITS.clear()
     out.save(f"/kaggle/working/out{i}.png"); log(f"image {i} done in {time.time()-t:.1f}s")
     import numpy as np; a = np.asarray(out); log("mean pixel", a.mean(), "nan/black?" , a.mean() < 3)
 log("peak vram GB", torch.cuda.max_memory_allocated() / 1e9)
