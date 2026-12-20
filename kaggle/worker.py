@@ -3,7 +3,8 @@
 #   its own text encoder, Qwen2.5-VL-7B (Apache 2.0), reused as the input checker and the output checker,
 #   Real-ESRGAN x2 (BSD-3) for the final sharpening.
 # The app pushes this script with a JOB dict filled in, then reads progress from the callbacks below.
-import os, sys, time, json, math, io, base64, re, subprocess, traceback, urllib.request
+import os, sys, time, warnings
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore"), json, math, io, base64, re, subprocess, traceback, urllib.request
 
 JOB = json.loads(os.environ.get("SAREE_JOB") or open(os.environ.get("SAREE_JOB_FILE", "job.json")).read())
 T0 = time.time()
@@ -29,10 +30,13 @@ def progress(stage, pct, note=""):
 progress("starting", 2, "Starting the free GPU")
 
 # ---------- install + load ----------
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "git+https://github.com/huggingface/diffusers",
+subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-q", "-U", "git+https://github.com/huggingface/diffusers",
                 "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "spandrel", "qwen-vl-utils"], check=True)
 progress("loading", 10, "Loading the picture model")
 import torch, numpy as np
+import diffusers, transformers
+diffusers.utils.logging.set_verbosity_error(); transformers.utils.logging.set_verbosity_error()
+diffusers.utils.logging.disable_progress_bar(); transformers.utils.logging.disable_progress_bar()
 from PIL import Image, ImageFilter
 from huggingface_hub import hf_hub_download
 from diffusers import QwenImageEditPlusPipeline, QwenImageTransformer2DModel, GGUFQuantizationConfig, FlowMatchEulerDiscreteScheduler
@@ -68,6 +72,7 @@ add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 # The checker reuses the same Qwen2.5-VL weights (it is the pipeline's text encoder) with the instruct chat template.
 proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=256 * 28 * 28, max_pixels=896 * 28 * 28)
+pipe.set_progress_bar_config(disable=True)
 log("models ready")
 
 def fetch(url):

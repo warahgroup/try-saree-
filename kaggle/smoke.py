@@ -1,12 +1,16 @@
 # Feasibility test on Kaggle free GPUs (2x T4): Qwen-Image-Edit-2511 (Apache 2.0), GGUF Q4_K_M + Lightning 4-step LoRA.
-import os, sys, time, subprocess, json
+import os, sys, time, warnings
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore"), subprocess, json
 T0 = time.time()
 def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
 subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv; df -h /kaggle/working /tmp | tail -2; free -g | head -2", shell=True)
-if not os.environ.get("SKIP_PIP"): subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-U", "git+https://github.com/huggingface/diffusers", "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "huggingface_hub[hf_transfer]"], check=True)
+if not os.environ.get("SKIP_PIP"): subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-q", "-U", "git+https://github.com/huggingface/diffusers", "transformers>=4.51", "accelerate", "gguf>=0.10", "bitsandbytes", "peft", "huggingface_hub[hf_transfer]"], check=True)
 os.environ["HF_HUB_ENABLE_HF_TRANSFER"] = "1"
 log("installed")
 import torch
+import diffusers, transformers
+diffusers.utils.logging.set_verbosity_error(); transformers.utils.logging.set_verbosity_error()
+diffusers.utils.logging.disable_progress_bar(); transformers.utils.logging.disable_progress_bar()
 from huggingface_hub import hf_hub_download
 from diffusers import QwenImageEditPlusPipeline, QwenImageTransformer2DModel, GGUFQuantizationConfig, FlowMatchEulerDiscreteScheduler
 from transformers import Qwen2_5_VLForConditionalGeneration, BitsAndBytesConfig
@@ -44,6 +48,7 @@ add_hook_to_module(_tr, AlignDevicesHook(execution_device="cuda:0", io_same_devi
 pipe.vae.to("cuda:1")
 add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
+pipe.set_progress_bar_config(disable=True)
 log("pipeline ready")
 
 person = load_image(os.environ.get("PERSON", "https://images.pexels.com/photos/35445207/pexels-photo-35445207.jpeg?w=1024"))
