@@ -1,6 +1,6 @@
 # Feasibility test on Kaggle free GPUs (2x T4): Qwen-Image-Edit-2511 (Apache 2.0), GGUF Q4_K_M + Lightning 4-step LoRA.
 import os, sys, time, warnings, subprocess, json
-os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True"); warnings.filterwarnings("ignore")
 T0 = time.time()
 def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
 subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv; df -h /kaggle/working /tmp | tail -2; free -g | head -2", shell=True)
@@ -84,7 +84,7 @@ except Exception as e:
 from accelerate.hooks import add_hook_to_module, AlignDevicesHook
 # The 20B picture model is split over both T4s block by block; hooks move the tensors between GPUs.
 _tr = pipe.transformer
-_n = len(_tr.transformer_blocks); _k = int(_n * float(os.environ.get("SPLIT", "0.6")))
+_n = len(_tr.transformer_blocks); _k = int(_n * float(os.environ.get("SPLIT", "0.66")))
 for _name, _child in _tr.named_children():
     if _name == "transformer_blocks":
         for _i, _blk in enumerate(_child):
@@ -97,6 +97,9 @@ pipe.vae.to("cuda:0"); pipe.vae.enable_tiling()
 add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 pipe.set_progress_bar_config(disable=True)
+# Reference pictures go in at 768x768 area instead of 1024x1024: about 40% fewer tokens, so it fits and runs faster.
+import diffusers.pipelines.qwenimage.pipeline_qwenimage_edit_plus as _pep
+_pep.VAE_IMAGE_SIZE = int(os.environ.get("COND", "768")) ** 2
 # Qwen2.5-VL overflows in fp16, so it runs in bf16; its output is handed to the picture model in the picture model's dtype.
 _orig_emb = pipe._get_qwen_prompt_embeds
 def _emb(prompt=None, image=None, device=None, dtype=None):
