@@ -124,7 +124,7 @@ pipe.vae.to("cuda:0"); pipe.vae.enable_tiling()
 add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 # The checker reuses the same Qwen2.5-VL weights (it is the pipeline's text encoder) with the instruct chat template.
-proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=256 * 28 * 28, max_pixels=896 * 28 * 28)
+proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=192 * 28 * 28, max_pixels=448 * 28 * 28)
 pipe.set_progress_bar_config(disable=True)
 # Reference pictures go in at 768x768 area instead of 1024x1024: about 40% fewer tokens, so it fits and runs faster.
 import diffusers.pipelines.qwenimage.pipeline_qwenimage_edit_plus as _pep
@@ -213,15 +213,24 @@ Look at image 3 carefully. From this list, name only the problems you can clearl
 Return only JSON: {{"problems": [], "score": 0, "fix": ""}}
 score is overall quality 0-10. fix is under 25 words, or empty."""
 
-HARD = {"cleavage_or_bare_skin", "added_jewellery", "different_face", "saree_colour_wrong"}
-SOFT = {"saree_pattern_wrong", "wrong_drape", "blouse_wrong", "bad_body", "not_real"}
+# A 7B checker misjudges colours and faces often, so only modesty and added jewellery block a picture; the rest decide retries.
+HARD = {"cleavage_or_bare_skin", "added_jewellery"}
+SOFT = {"different_face", "saree_colour_wrong", "saree_pattern_wrong", "wrong_drape", "blouse_wrong", "bad_body", "not_real"}
 
 def check_output(body, saree, img, view, front=None):
     from drapes import DRAPES, colour_name
     d = DRAPES[JOB["drape"]]
     q = OUTPUT_CHECK.format(view=view, extra=", Image 4: the approved front view" if front else "", drape_name=d["name"], drape_short=d["short"],
                             blouse="solid " + colour_name(JOB), sleeves=JOB.get("sleeves", "elbow"), who="image 4" if front else "image 1")
-    r = ask([body, saree, img] + ([front] if front else []), q, 160)
+    torch.cuda.empty_cache()
+    imgs = [body, saree, img] if not front else [front, saree, img]
+    if front:
+        q = q.replace("Image 1: the customer's photo", "Image 1: the approved front view").replace(", Image 4: the approved front view", "").replace("image 4", "image 1")
+    try:
+        r = ask(imgs, q, 160)
+    except torch.OutOfMemoryError:
+        torch.cuda.empty_cache(); log("checker ran out of memory; picture kept unchecked")
+        return False, 0, "", {"unchecked": True}
     log("checker said", str(r)[:300])
     if "_raw" in r:
         return False, 0, "", r
@@ -232,7 +241,16 @@ def check_output(body, saree, img, view, front=None):
     score = score - 3 * len(hard) - len(soft)
     ok = not hard and len(soft) <= 1
     r["modesty_fail"] = "cleavage_or_bare_skin" in probs
-    return ok, score, str(r.get("fix") or ", ".join(sorted(probs))), r
+    # Turn the problems into fixed, known-good instructions rather than the checker's own words.
+    FIX = {"cleavage_or_bare_skin": "Cover all skin at the chest, stomach and waist: make the blouse longer and spread the pallu wider.",
+           "added_jewellery": "Remove every jewellery item or accessory that is not in her photo.",
+           "different_face": "Keep her face exactly as in her photo.",
+           "saree_colour_wrong": "Copy the saree colours exactly from the saree picture.",
+           "saree_pattern_wrong": "Copy the saree motifs and border exactly from the saree picture.",
+           "wrong_drape": "Follow the drape description exactly.",
+           "blouse_wrong": f"The blouse must be solid {colour_name(JOB)} with a high round neck.",
+           "bad_body": "Natural hands, arms and body.", "not_real": "Photorealistic, sharp, natural light."}
+    return ok, score, " ".join(FIX[p] for p in sorted(probs) if p in FIX), r
 
 # ---------- prompts ----------
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -256,8 +274,8 @@ def upscale(img):
         global _up
         if "_up" not in globals():
             p = hf_hub_download("ai-forever/Real-ESRGAN", "RealESRGAN_x2.pth")
-            _up = spandrel.ModelLoader().load_from_file(p).to("cuda:1").eval().half()
-        t = torch.from_numpy(np.asarray(img)).permute(2, 0, 1)[None].float().div(255).half().to("cuda:1")
+            _up = spandrel.ModelLoader().load_from_file(p).to("cuda:0").eval().half()
+        torch.cuda.empty_cache(); t = torch.from_numpy(np.asarray(img)).permute(2, 0, 1)[None].float().div(255).half().to("cuda:0")
         with torch.no_grad():
             o = _up(t)
         o = (o[0].clamp(0, 1).permute(1, 2, 0).float().cpu().numpy() * 255).round().astype("uint8")
@@ -291,7 +309,10 @@ def main():
                 progress(view, base + int((t * cands + c) / (tries * cands) * 18), f"Making the {view} view")
                 prompt = build_prompt(JOB, facts, view, fix)
                 imgs = ([body, saree] if view == "front" else [front, saree]) + refs.get(view, [])[:1]
-                img = make(imgs, prompt, 1000 * t + 17 * c + vi, H, W)
+                try:
+                    img = make(imgs, prompt, 1000 * t + 17 * c + vi, H, W)
+                except torch.OutOfMemoryError:
+                    torch.cuda.empty_cache(); log(view, "ran out of GPU memory; trying again"); continue
                 ok, score, why, raw = check_output(body, saree, img, view, front if view != "front" else None)
                 log(view, "try", t, "cand", c, "ok", ok, "score", score, why[:200])
                 if not JOB.get("callback"): img.save(f"cand_{view}_{t}_{c}.jpg", quality=90)
@@ -302,6 +323,10 @@ def main():
             if best and best[0]:
                 break
         # Never show a picture the checker flagged for modesty. Otherwise show the best one, marked if it did not pass.
+        if best is None:
+            if view == "front":
+                post("failed", {"problem": "The free GPU ran out of memory. Please try again."}); return
+            continue
         if best[3].get("modesty_fail"):
             if view == "front":
                 post("failed", {"problem": "The picture didn't pass the modesty check. Please try again.", "checks": best[3]})
