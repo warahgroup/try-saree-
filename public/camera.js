@@ -175,6 +175,27 @@ export function sampleColours(canvas) {
   return { saree: avg(0.25, 0.2, 0.75, 0.7), border: avg(0.1, 0.88, 0.9, 0.98) };
 }
 
+// Gallery fallback for shop staff (and testing): two photos (her, then the saree), or one sideways photo laid out like the camera guide.
+export async function shotFromFiles(files) {
+  const load = (f) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = URL.createObjectURL(f); });
+  const ims = await Promise.all([...files].slice(0, 2).map(load));
+  let body, saree, full;
+  if (ims.length === 2) {
+    const [a, b] = ims, bw = Math.min(a.naturalWidth, a.naturalHeight * 0.75), bh = Math.min(a.naturalHeight, bw / 0.75);
+    body = cut(a, (a.naturalWidth - bw) / 2, (a.naturalHeight - bh) / 2, bw, bh, 1280);
+    saree = cut(b, 0, 0, b.naturalWidth, b.naturalHeight, 1600);
+    full = cut(a, 0, 0, a.naturalWidth, a.naturalHeight, 1280);
+  } else {
+    const im = ims[0], VW = im.naturalWidth, VH = im.naturalHeight, L = layout('left');
+    const bh = Math.min(1, L.body.h + 0.06) * VH, bw = Math.min(VW, bh * 0.75), cx = (L.body.x + L.body.w / 2) * VW;
+    body = cut(im, Math.max(0, Math.min(VW - bw, cx - bw / 2)), Math.max(0, Math.min(VH - bh, (L.body.y - 0.04) * VH)), bw, bh, 1280);
+    saree = cut(im, L.saree.x * VW, L.saree.y * VH, L.saree.w * VW, L.saree.h * VH, 1600);
+    full = cut(im, 0, 0, VW, VH, 1280);
+  }
+  ims.forEach((im) => URL.revokeObjectURL(im.src));
+  return { full: full.url, body: body.url, saree: saree.url, colors: sampleColours(saree.canvas), ticks: { body: true, saree: true } };
+}
+
 // A drawn stand-in photo for testing on a computer with no camera (open the app with ?sample=1).
 export function sampleShot() {
   const W = 1600, H = 900, c = document.createElement('canvas'); c.width = W; c.height = H;

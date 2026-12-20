@@ -2,7 +2,7 @@
 export const STRINGS = {
   en: {
     brand: 'Saree Try-On', demo: 'Demo', start: 'Begin',
-    eyebrow: 'Virtual draping', kWait: 'The free picture service takes about 10 to 15 minutes. Keep this screen open; the front view shows first.',
+    eyebrow: 'Virtual draping', pickFiles: 'Or choose photos from the gallery (her photo first, then the saree)', pickFail: 'That photo could not be opened. Please try another.', kWait: 'The free picture service takes about 10 to 15 minutes. Keep this screen open; the front view shows first.',
     kQueued: 'Waiting for a free GPU', kStarting: 'Starting the GPU', kLoading: 'Loading the picture model', kChecking: 'Checking your photo',
     kFront: 'Making the front view', kBack: 'Making the back view', kSide: 'Making the side view', kDone: 'Done', kFailed: 'The free GPU stopped. Please try again.', how1t: 'Hold the saree beside you', how1s: 'Half the saree is enough',
     how2t: 'One photo', how2s: 'It takes itself when the frames turn green',
@@ -40,7 +40,7 @@ export const STRINGS = {
   },
   ta: {
     brand: 'சேலை டிரை-ஆன்', demo: 'டெமோ', start: 'தொடங்கு',
-    eyebrow: 'மெய்நிகர் சேலை அணிவிப்பு', kWait: 'இலவச படச் சேவைக்கு சுமார் 10 முதல் 15 நிமிடங்கள் ஆகும். இந்தத் திரையைத் திறந்தே வையுங்கள்; முன்பக்கப் படம் முதலில் வரும்.',
+    eyebrow: 'மெய்நிகர் சேலை அணிவிப்பு', pickFiles: 'அல்லது கேலரியிலிருந்து புகைப்படங்களைத் தேர்ந்தெடுங்கள் (முதலில் அவர் படம், பிறகு சேலை)', pickFail: 'அந்தப் புகைப்படத்தைத் திறக்க முடியவில்லை. வேறொன்றை முயற்சிக்கவும்.', kWait: 'இலவச படச் சேவைக்கு சுமார் 10 முதல் 15 நிமிடங்கள் ஆகும். இந்தத் திரையைத் திறந்தே வையுங்கள்; முன்பக்கப் படம் முதலில் வரும்.',
     kQueued: 'இலவச GPU-க்காகக் காத்திருக்கிறது', kStarting: 'GPU தொடங்குகிறது', kLoading: 'பட மாடல் ஏற்றப்படுகிறது', kChecking: 'உங்கள் புகைப்படம் சரிபார்க்கப்படுகிறது',
     kFront: 'முன் தோற்றம் உருவாகிறது', kBack: 'பின் தோற்றம் உருவாகிறது', kSide: 'பக்கத் தோற்றம் உருவாகிறது', kDone: 'முடிந்தது', kFailed: 'இலவச GPU நின்றுவிட்டது. மீண்டும் முயலுங்கள்.', how1t: 'சேலையை உங்கள் அருகில் பிடியுங்கள்', how1s: 'பாதி சேலை போதும்',
     how2t: 'ஒரே ஒரு புகைப்படம்', how2s: 'சட்டகங்கள் பச்சையானதும் தானாக எடுக்கும்',

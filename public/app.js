@@ -1,5 +1,5 @@
 import { t, setLang, getLang } from './i18n.js';
-import { GuidedCamera, sampleShot } from './camera.js';
+import { GuidedCamera, sampleShot, shotFromFiles } from './camera.js';
 
 const $ = (id) => document.getElementById(id);
 const S = { config: null, shot: null, facts: null, drape: 'nivi', blouse: null, sleeves: 'elbow', results: {}, looks: [], view: 'front', readPromise: null, runId: 0 };
@@ -76,6 +76,12 @@ function localSuggest(colors = {}) {
   return { saree_visible: true, suggested_blouse_colours: [...picks, { name: 'Matching', hex: base, why: 'matching' }] };
 }
 $('retakeBtn').onclick = openCamera;
+$('pickFiles').onchange = async (e) => {
+  const files = e.target.files; if (!files || !files.length) return;
+  try { S.shot = await shotFromFiles(files); S.facts = null; S.readPromise = null; cam.stop(); showReview(); }
+  catch { $('camError').hidden = false; $('camError').textContent = t('pickFail'); }
+  e.target.value = '';
+};
 $('useBtn').onclick = () => { renderDrapes(); show('s-drape'); };
 
 // ---------- drape ----------
