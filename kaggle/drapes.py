@@ -124,7 +124,9 @@ def build_prompt(job, facts, view, fix=""):
         p = ("Image 1 is a woman wearing a saree, seen from the front. Image 2 is the same saree's fabric. "
              f"Show this same woman in the same saree, same drape, same {cn} blouse and same colours, now seen {what}. "
              "Keep her body shape, height, hair, skin tone and the background style. "
-             f"{saree_line(facts)} Drape: {d['name']}. {d[view]} {blouse} {RULES} Photorealistic full-body photo.")
+             f"{saree_line(facts)} Drape: {d['name']}. {d[view]} {blouse} "
+             "Her waist and lower back are fully covered: the saree's top edge comes right up to the blouse hem, with no skin showing in between. "
+             f"{RULES} Photorealistic full-body photo.")
     if fix:
         p += f" The last attempt had these problems, fix them: {fix[:300]}"
     return p
