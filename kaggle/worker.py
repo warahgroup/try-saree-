@@ -67,8 +67,8 @@ for _name, _child in _tr.named_children():
     else:
         _child.to("cuda:0"); add_hook_to_module(_child, AlignDevicesHook(execution_device="cuda:0"))
 add_hook_to_module(_tr, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
-pipe.vae.to("cuda:1")
-add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
+pipe.vae.to("cuda:0"); pipe.vae.enable_tiling()
+add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 # The checker reuses the same Qwen2.5-VL weights (it is the pipeline's text encoder) with the instruct chat template.
 proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=256 * 28 * 28, max_pixels=896 * 28 * 28)
