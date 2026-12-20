@@ -30,12 +30,17 @@ except Exception as e:
     STEPS = 20; log("LORA FAILED, using 20 steps:", repr(e)[:400])
 # Two free T4s: picture model on GPU 0, text encoder (also our checker) and VAE on GPU 1. Hooks move tensors between them.
 from accelerate.hooks import add_hook_to_module, AlignDevicesHook
-from accelerate import dispatch_model
+# The 20B picture model is split over both T4s block by block; hooks move the tensors between GPUs.
 _tr = pipe.transformer
-_dm = {name: 0 for name, _ in _tr.named_children() if name != "transformer_blocks"}
 _n = len(_tr.transformer_blocks); _k = int(_n * float(os.environ.get("SPLIT", "0.58")))
-_dm.update({f"transformer_blocks.{i}": (0 if i < _k else 1) for i in range(_n)})
-dispatch_model(_tr, device_map=_dm, main_device=0)   # the 20B picture model is split over both T4s
+for _name, _child in _tr.named_children():
+    if _name == "transformer_blocks":
+        for _i, _blk in enumerate(_child):
+            _d = "cuda:0" if _i < _k else "cuda:1"
+            _blk.to(_d); add_hook_to_module(_blk, AlignDevicesHook(execution_device=_d))
+    else:
+        _child.to("cuda:0"); add_hook_to_module(_child, AlignDevicesHook(execution_device="cuda:0"))
+add_hook_to_module(_tr, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
 pipe.vae.to("cuda:1")
 add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
