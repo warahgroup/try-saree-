@@ -18,12 +18,23 @@ from diffusers.utils import load_image
 import math
 
 DT = torch.float16 if os.environ.get("DT", "fp16") == "fp16" else torch.bfloat16
-log("dtype", DT, "bf16 supported:", torch.cuda.is_bf16_supported())
+TE_DT = torch.bfloat16 if os.environ.get("TE_DT", "bf16") == "bf16" else torch.float16
+log("dtype", DT, "text encoder", TE_DT)
+# T4 has no fast bf16 attention kernel: run big bf16 attention through the fp16 memory-efficient kernel instead.
+import torch.nn.functional as F
+_sdpa = F.scaled_dot_product_attention
+def _sdpa_t4(q, k, v, *a, **kw):
+    if q.dtype == torch.bfloat16 and q.is_cuda and q.shape[-2] * k.shape[-2] > 4_000_000:
+        m = kw.get("attn_mask")
+        if m is not None and m.dtype == torch.bfloat16: kw["attn_mask"] = m.half()
+        return _sdpa(q.half(), k.half(), v.half(), *a, **kw).to(torch.bfloat16)
+    return _sdpa(q, k, v, *a, **kw)
+F.scaled_dot_product_attention = _sdpa_t4
 gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", "qwen-image-edit-2511-Q4_K_M.gguf")
 log("gguf downloaded")
 tr = QwenImageTransformer2DModel.from_single_file(gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=DT), torch_dtype=DT, config="Qwen/Qwen-Image-Edit-2511", subfolder="transformer")
 log("transformer loaded")
-te = Qwen2_5_VLForConditionalGeneration.from_pretrained("Qwen/Qwen-Image-Edit-2511", subfolder="text_encoder", quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT), torch_dtype=DT, device_map={"": 1})
+te = Qwen2_5_VLForConditionalGeneration.from_pretrained("Qwen/Qwen-Image-Edit-2511", subfolder="text_encoder", quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=TE_DT), torch_dtype=TE_DT, device_map={"": 1})
 log("text encoder loaded")
 sched = FlowMatchEulerDiscreteScheduler.from_config({"base_image_seq_len": 256, "base_shift": math.log(3), "invert_sigmas": False, "max_image_seq_len": 8192, "max_shift": math.log(3), "num_train_timesteps": 1000, "shift": 1.0, "shift_terminal": None, "stochastic_sampling": False, "time_shift_type": "exponential", "use_beta_sigmas": False, "use_dynamic_shifting": True, "use_exponential_sigmas": False, "use_karras_sigmas": False})
 pipe = QwenImageEditPlusPipeline.from_pretrained("Qwen/Qwen-Image-Edit-2511", transformer=tr, text_encoder=te, scheduler=sched, torch_dtype=DT)
@@ -49,6 +60,23 @@ pipe.vae.to("cuda:0"); pipe.vae.enable_tiling()
 add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
 add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 pipe.set_progress_bar_config(disable=True)
+# Qwen2.5-VL overflows in fp16, so it runs in bf16; its output is handed to the picture model in the picture model's dtype.
+_orig_emb = pipe._get_qwen_prompt_embeds
+def _emb(prompt=None, image=None, device=None, dtype=None):
+    e, m = _orig_emb(prompt, image, device, torch.float32)
+    log("prompt embeds nan:", torch.isnan(e).any().item(), "absmax", round(e.abs().max().item(), 1))
+    return e.clamp(-60000, 60000).to(DT), m
+pipe._get_qwen_prompt_embeds = _emb
+# The VAE decodes in fp32 (fp16 decode can turn black).
+def decode(lat, h, w):
+    lat = pipe._unpack_latents(lat, h, w, pipe.vae_scale_factor)
+    log("latents nan:", torch.isnan(lat).any().item(), "absmax", round(lat.abs().max().item(), 2))
+    pipe.vae.to(torch.float32); lat = lat.to(torch.float32)
+    mean = torch.tensor(pipe.vae.config.latents_mean).view(1, -1, 1, 1, 1).to(lat.device, lat.dtype)
+    std = 1.0 / torch.tensor(pipe.vae.config.latents_std).view(1, -1, 1, 1, 1).to(lat.device, lat.dtype)
+    with torch.no_grad(): img = pipe.vae.decode(lat / std + mean, return_dict=False)[0][:, :, 0]
+    pipe.vae.to(DT)
+    return pipe.image_processor.postprocess(img, output_type="pil")[0]
 log("pipeline ready")
 
 person = load_image(os.environ.get("PERSON", "https://images.pexels.com/photos/35445207/pexels-photo-35445207.jpeg?w=1024"))
@@ -58,7 +86,8 @@ prompt = ("Image 1 is a woman. Image 2 is a saree fabric. Dress the woman from i
           "Keep her face, hair, skin tone, body shape, pose and background exactly the same. Keep the saree's exact colours, border and pattern. Fully covered chest, no jewellery added.")
 for i in range(2):
     t = time.time()
-    out = pipe(image=[person, saree], prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS, generator=torch.manual_seed(42 + i), height=1024, width=768).images[0]
+    lat = pipe(image=[person, saree], prompt=prompt, negative_prompt=" ", true_cfg_scale=1.0, num_inference_steps=STEPS, generator=torch.manual_seed(42 + i), height=1024, width=768, output_type="latent").images
+    out = decode(lat, 1024, 768)
     out.save(f"/kaggle/working/out{i}.png"); log(f"image {i} done in {time.time()-t:.1f}s")
     import numpy as np; a = np.asarray(out); log("mean pixel", a.mean(), "nan/black?" , a.mean() < 3)
 log("peak vram GB", torch.cuda.max_memory_allocated() / 1e9)
