@@ -43,15 +43,19 @@ REPO = "Qwen/Qwen-Image-Edit-2511"
 gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", JOB.get("gguf", "qwen-image-edit-2511-Q4_K_M.gguf"))
 transformer = QwenImageTransformer2DModel.from_single_file(gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=DT), torch_dtype=DT, config=REPO, subfolder="transformer")
 text_encoder = Qwen2_5_VLForConditionalGeneration.from_pretrained(REPO, subfolder="text_encoder", torch_dtype=DT,
-    quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT))
+    quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT), device_map={"": 1})
 sched = FlowMatchEulerDiscreteScheduler.from_config({"base_image_seq_len": 256, "base_shift": math.log(3), "invert_sigmas": False, "max_image_seq_len": 8192,
     "max_shift": math.log(3), "num_train_timesteps": 1000, "shift": 1.0, "shift_terminal": None, "stochastic_sampling": False, "time_shift_type": "exponential",
     "use_beta_sigmas": False, "use_dynamic_shifting": True, "use_exponential_sigmas": False, "use_karras_sigmas": False})
 pipe = QwenImageEditPlusPipeline.from_pretrained(REPO, transformer=transformer, text_encoder=text_encoder, scheduler=sched, torch_dtype=DT)
 STEPS = int(JOB.get("steps", 4))
 pipe.load_lora_weights("lightx2v/Qwen-Image-Edit-2511-Lightning", weight_name=JOB.get("lora", "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors"))
-pipe.vae.to(torch.float32)
-pipe.enable_model_cpu_offload()
+# Two free T4s: picture model on GPU 0, text encoder (also our checker) and VAE on GPU 1. Hooks move tensors between them.
+from accelerate.hooks import add_hook_to_module, AlignDevicesHook
+pipe.transformer.to("cuda:0"); pipe.vae.to("cuda:1")
+add_hook_to_module(pipe.transformer, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
+add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
+add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 # The checker reuses the same Qwen2.5-VL weights (it is the pipeline's text encoder) with the instruct chat template.
 proc = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-7B-Instruct", min_pixels=256 * 28 * 28, max_pixels=896 * 28 * 28)
 log("models ready")
@@ -69,14 +73,13 @@ def to_b64(img, q=90):
 @torch.no_grad()
 def ask(images, question, max_new=500):
     te = pipe.text_encoder
-    te.to("cuda")
     content = [{"type": "image", "image": im} for im in images] + [{"type": "text", "text": question}]
     msgs = [{"role": "user", "content": content}]
     text = proc.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-    inputs = proc(text=[text], images=images, return_tensors="pt").to("cuda")
+    inputs = proc(text=[text], images=images, return_tensors="pt").to("cuda:1")
     out = te.generate(**inputs, max_new_tokens=max_new, do_sample=False)
     ans = proc.batch_decode(out[:, inputs["input_ids"].shape[1]:], skip_special_tokens=True)[0]
-    te.to("cpu"); torch.cuda.empty_cache()
+    torch.cuda.empty_cache()
     m = re.search(r"\{.*\}", ans, re.S)
     try:
         return json.loads(m.group(0)) if m else {"_raw": ans}
@@ -150,12 +153,12 @@ def upscale(img):
         global _up
         if "_up" not in globals():
             p = hf_hub_download("ai-forever/Real-ESRGAN", "RealESRGAN_x2.pth")
-            _up = spandrel.ModelLoader().load_from_file(p).to("cuda").eval().half()
-        t = torch.from_numpy(np.asarray(img)).permute(2, 0, 1)[None].float().div(255).half().cuda()
+            _up = spandrel.ModelLoader().load_from_file(p).to("cuda:1").eval().half()
+        t = torch.from_numpy(np.asarray(img)).permute(2, 0, 1)[None].float().div(255).half().to("cuda:1")
         with torch.no_grad():
             o = _up(t)
         o = (o[0].clamp(0, 1).permute(1, 2, 0).float().cpu().numpy() * 255).round().astype("uint8")
-        _up.to("cpu"); torch.cuda.empty_cache()
+        torch.cuda.empty_cache()
         return Image.fromarray(o)
     except Exception as e:
         log("upscale skipped", repr(e)[:200]); return img

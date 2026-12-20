@@ -19,7 +19,7 @@ gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", "qwen-image-edit-251
 log("gguf downloaded")
 tr = QwenImageTransformer2DModel.from_single_file(gguf, quantization_config=GGUFQuantizationConfig(compute_dtype=DT), torch_dtype=DT, config="Qwen/Qwen-Image-Edit-2511", subfolder="transformer")
 log("transformer loaded")
-te = Qwen2_5_VLForConditionalGeneration.from_pretrained("Qwen/Qwen-Image-Edit-2511", subfolder="text_encoder", quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT), torch_dtype=DT)
+te = Qwen2_5_VLForConditionalGeneration.from_pretrained("Qwen/Qwen-Image-Edit-2511", subfolder="text_encoder", quantization_config=BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=DT), torch_dtype=DT, device_map={"": 1})
 log("text encoder loaded")
 sched = FlowMatchEulerDiscreteScheduler.from_config({"base_image_seq_len": 256, "base_shift": math.log(3), "invert_sigmas": False, "max_image_seq_len": 8192, "max_shift": math.log(3), "num_train_timesteps": 1000, "shift": 1.0, "shift_terminal": None, "stochastic_sampling": False, "time_shift_type": "exponential", "use_beta_sigmas": False, "use_dynamic_shifting": True, "use_exponential_sigmas": False, "use_karras_sigmas": False})
 pipe = QwenImageEditPlusPipeline.from_pretrained("Qwen/Qwen-Image-Edit-2511", transformer=tr, text_encoder=te, scheduler=sched, torch_dtype=DT)
@@ -28,15 +28,12 @@ try:
     STEPS = 4; log("lightning lora loaded")
 except Exception as e:
     STEPS = 20; log("LORA FAILED, using 20 steps:", repr(e)[:400])
-if os.environ.get("VAE32") == "1":
-    pipe.vae.to(torch.float32)
-    _enc, _dec = pipe.vae.encode, pipe.vae.decode
-    pipe.vae.encode = lambda x, *a, **k: _enc(x.float(), *a, **k)
-    def _d(z, *a, **k):
-        out = _dec(z.float(), *a, **k)
-        return out
-    pipe.vae.decode = _d
-pipe.enable_model_cpu_offload()
+# Two free T4s: picture model on GPU 0, text encoder (also our checker) and VAE on GPU 1. Hooks move tensors between them.
+from accelerate.hooks import add_hook_to_module, AlignDevicesHook
+pipe.transformer.to("cuda:0"); pipe.vae.to("cuda:1")
+add_hook_to_module(pipe.transformer, AlignDevicesHook(execution_device="cuda:0", io_same_device=True))
+add_hook_to_module(pipe.vae, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
+add_hook_to_module(pipe.text_encoder, AlignDevicesHook(execution_device="cuda:1", io_same_device=True))
 log("pipeline ready")
 
 person = load_image(os.environ.get("PERSON", "https://images.pexels.com/photos/35445207/pexels-photo-35445207.jpeg?w=1024"))
