@@ -1,6 +1,6 @@
 # Feasibility test on Kaggle free GPUs (2x T4): Qwen-Image-Edit-2511 (Apache 2.0), GGUF Q4_K_M + Lightning 4-step LoRA.
-import os, sys, time, warnings
-os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore"), subprocess, json
+import os, sys, time, warnings, subprocess, json
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore")
 T0 = time.time()
 def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
 subprocess.run("nvidia-smi --query-gpu=name,memory.total --format=csv; df -h /kaggle/working /tmp | tail -2; free -g | head -2", shell=True)

@@ -3,8 +3,8 @@
 #   its own text encoder, Qwen2.5-VL-7B (Apache 2.0), reused as the input checker and the output checker,
 #   Real-ESRGAN x2 (BSD-3) for the final sharpening.
 # The app pushes this script with a JOB dict filled in, then reads progress from the callbacks below.
-import os, sys, time, warnings
-os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore"), json, math, io, base64, re, subprocess, traceback, urllib.request
+import os, sys, time, warnings, json, math, io, base64, re, subprocess, traceback, urllib.request
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1"); warnings.filterwarnings("ignore")
 
 JOB = json.loads(os.environ.get("SAREE_JOB") or open(os.environ.get("SAREE_JOB_FILE", "job.json")).read())
 T0 = time.time()
