@@ -13,6 +13,8 @@ def log(*a): print(f"[{time.time()-T0:6.1f}s]", *a, flush=True)
 # ---------- callbacks to the app (per-job token, no long-lived secret) ----------
 def post(kind, payload):
     if not JOB.get("callback"):
+        if kind == "view":  # notebook test: keep the picture on disk
+            open(f"view_{payload['view']}.jpg", "wb").write(base64.b64decode(payload["image"].split(",", 1)[1]))
         return
     body = json.dumps({"job": JOB["id"], "token": JOB["token"], "kind": kind, **payload}).encode()
     for attempt in range(3):
