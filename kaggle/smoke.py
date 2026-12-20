@@ -23,12 +23,18 @@ log("dtype", DT, "text encoder", TE_DT)
 # T4 has no fast bf16 attention kernel: run big bf16 attention through the fp16 memory-efficient kernel instead.
 import torch.nn.functional as F
 _sdpa = F.scaled_dot_product_attention
-def _sdpa_t4(q, k, v, *a, **kw):
-    if q.dtype == torch.bfloat16 and q.is_cuda and q.shape[-2] * k.shape[-2] > 4_000_000:
+def _sdpa_t4(*a, **kw):
+    names = ("query", "key", "value"); a = list(a)
+    qkv = [a[i] if i < len(a) else kw.get(n) for i, n in enumerate(names)]
+    q, k = qkv[0], qkv[1]
+    if q is not None and q.dtype == torch.bfloat16 and q.is_cuda and q.shape[-2] * k.shape[-2] > 4_000_000:
         m = kw.get("attn_mask")
         if m is not None and m.dtype == torch.bfloat16: kw["attn_mask"] = m.half()
-        return _sdpa(q.half(), k.half(), v.half(), *a, **kw).to(torch.bfloat16)
-    return _sdpa(q, k, v, *a, **kw)
+        for i, n in enumerate(names):
+            if i < len(a): a[i] = a[i].half()
+            else: kw[n] = kw[n].half()
+        return _sdpa(*a, **kw).to(torch.bfloat16)
+    return _sdpa(*a, **kw)
 F.scaled_dot_product_attention = _sdpa_t4
 gguf = hf_hub_download("unsloth/Qwen-Image-Edit-2511-GGUF", "qwen-image-edit-2511-Q4_K_M.gguf")
 log("gguf downloaded")
