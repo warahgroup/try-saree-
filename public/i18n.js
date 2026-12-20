@@ -1,7 +1,7 @@
 // English and Tamil labels. Tamil is written for shop customers; staff can switch with the button at the top.
 export const STRINGS = {
   en: {
-    brand: 'Saree Try-On', demo: 'Demo', start: 'Begin',
+    brand: 'Saree Try-On', demo: 'Demo', start: 'Begin', uploadStart: 'Upload two photos instead', upTitle: 'Upload two photos', upLead: 'One of her standing, head to feet. One of the saree held open, showing the pallu, body and border.', upHer: 'Her photo', upSaree: 'Saree photo', upTap: 'Tap to choose', upNext: 'Continue', upCamera: 'Use the camera instead',
     eyebrow: 'Virtual draping', pickFiles: 'Or choose photos from the gallery (her photo first, then the saree)', pickFail: 'That photo could not be opened. Please try another.', kWait: 'The free picture service takes about 10 to 15 minutes. Keep this screen open; the front view shows first.',
     kQueued: 'Waiting for a free GPU', kStarting: 'Starting the GPU', kLoading: 'Loading the picture model', kChecking: 'Checking your photo',
     kFront: 'Making the front view', kBack: 'Making the back view', kSide: 'Making the side view', kDone: 'Done', kFailed: 'The free GPU stopped. Please try again.', how1t: 'Hold the saree beside you', how1s: 'Half the saree is enough',
@@ -39,7 +39,7 @@ export const STRINGS = {
     shareTitle: 'My saree try-on', shareText: 'How this saree looks on me', custom: 'Custom colour', drapeWord: 'drape', blouseWord: 'blouse'
   },
   ta: {
-    brand: 'சேலை டிரை-ஆன்', demo: 'டெமோ', start: 'தொடங்கு',
+    brand: 'சேலை டிரை-ஆன்', demo: 'டெமோ', start: 'தொடங்கு', uploadStart: 'இரண்டு புகைப்படங்களைப் பதிவேற்றவும்', upTitle: 'இரண்டு புகைப்படங்களைப் பதிவேற்றவும்', upLead: 'ஒன்று: அவர் தலை முதல் கால் வரை நிற்கும் படம். இன்னொன்று: பல்லு, உடல், பார்டர் தெரியும்படி விரித்த சேலையின் படம்.', upHer: 'அவரின் புகைப்படம்', upSaree: 'சேலையின் புகைப்படம்', upTap: 'தேர்ந்தெடுக்கத் தட்டவும்', upNext: 'தொடரவும்', upCamera: 'கேமராவைப் பயன்படுத்தவும்',
     eyebrow: 'மெய்நிகர் சேலை அணிவிப்பு', pickFiles: 'அல்லது கேலரியிலிருந்து புகைப்படங்களைத் தேர்ந்தெடுங்கள் (முதலில் அவர் படம், பிறகு சேலை)', pickFail: 'அந்தப் புகைப்படத்தைத் திறக்க முடியவில்லை. வேறொன்றை முயற்சிக்கவும்.', kWait: 'இலவச படச் சேவைக்கு சுமார் 10 முதல் 15 நிமிடங்கள் ஆகும். இந்தத் திரையைத் திறந்தே வையுங்கள்; முன்பக்கப் படம் முதலில் வரும்.',
     kQueued: 'இலவச GPU-க்காகக் காத்திருக்கிறது', kStarting: 'GPU தொடங்குகிறது', kLoading: 'பட மாடல் ஏற்றப்படுகிறது', kChecking: 'உங்கள் புகைப்படம் சரிபார்க்கப்படுகிறது',
     kFront: 'முன் தோற்றம் உருவாகிறது', kBack: 'பின் தோற்றம் உருவாகிறது', kSide: 'பக்கத் தோற்றம் உருவாகிறது', kDone: 'முடிந்தது', kFailed: 'இலவச GPU நின்றுவிட்டது. மீண்டும் முயலுங்கள்.', how1t: 'சேலையை உங்கள் அருகில் பிடியுங்கள்', how1s: 'பாதி சேலை போதும்',

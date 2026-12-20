@@ -24,7 +24,39 @@ async function api(path, body) {
 
 // ---------- start ----------
 $('langBtn').onclick = () => { setLang(getLang() === 'en' ? 'ta' : 'en'); $('langBtn').textContent = getLang() === 'en' ? 'தமிழ்' : 'English'; renderDrapes(); renderSwatches(); };
-$('startBtn').onclick = () => openCamera();
+$('startBtn').onclick = () => { S.source = 'camera'; openCamera(); };
+// ---------- upload: her photo and the saree photo, both needed ----------
+const UP = { her: null, saree: null };
+function openUpload(keepHer = false) {
+  S.source = 'upload';
+  if (!keepHer) UP.her = null;
+  UP.saree = null;
+  for (const k of ['her', 'saree']) {
+    const img = $(k === 'her' ? 'upHerImg' : 'upSareeImg');
+    const f = UP[k];
+    img.hidden = !f; if (f) img.src = URL.createObjectURL(f); img.parentElement.classList.toggle('has', !!f);
+  }
+  $('upError').hidden = true; $('upNext').disabled = !(UP.her && UP.saree);
+  show('s-upload');
+}
+for (const [k, input, img] of [['her', 'upHer', 'upHerImg'], ['saree', 'upSaree', 'upSareeImg']]) {
+  $(input).onchange = (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    UP[k] = f; $(img).src = URL.createObjectURL(f); $(img).hidden = false; $(img).parentElement.classList.add('has');
+    $('upNext').disabled = !(UP.her && UP.saree); e.target.value = '';
+  };
+}
+$('uploadBtn').onclick = () => openUpload();
+$('upCamera').onclick = () => { S.source = 'camera'; openCamera(); };
+$('upNext').onclick = async () => {
+  if (!(UP.her && UP.saree)) return;
+  $('upNext').disabled = true;
+  try { S.shot = await shotFromFiles([UP.her, UP.saree]); S.facts = null; S.readPromise = null; showReview(); }
+  catch { $('upError').hidden = false; $('upError').textContent = t('pickFail'); }
+  $('upNext').disabled = false;
+};
+const retake = () => (S.source === 'upload' ? openUpload(false) : openCamera());
+const anotherSaree = () => (S.source === 'upload' ? openUpload(true) : openCamera());
 
 // ---------- camera ----------
 const cam = new GuidedCamera({
@@ -84,7 +116,7 @@ function localSuggest(colors = {}) {
   const picks = [...CLASSIC].sort((a, b) => dist(b[1]) - dist(a[1])).slice(0, 4).map(([name, hex]) => ({ name, hex, why: 'contrast' }));
   return { saree_visible: true, suggested_blouse_colours: [...picks, { name: 'Matching', hex: base, why: 'matching' }] };
 }
-$('retakeBtn').onclick = openCamera;
+$('retakeBtn').onclick = retake;
 $('pickFiles').onchange = async (e) => {
   const files = e.target.files; if (!files || !files.length) return;
   try { S.shot = await shotFromFiles(files); S.facts = null; S.readPromise = null; cam.stop(); showReview(); }
@@ -239,7 +271,7 @@ async function makeAll() {
   }
 }
 $('errTry').onclick = () => makeAll();
-$('errRetake').onclick = openCamera;
+$('errRetake').onclick = retake;
 
 // ---------- result ----------
 function showResult() { show('s-result'); renderResult(); }
@@ -261,8 +293,8 @@ document.querySelectorAll('.tab').forEach((b) => b.onclick = () => {
   renderResult();
 });
 $('anotherDrape').onclick = () => { renderDrapes(); show('s-drape'); };
-$('anotherSaree').onclick = openCamera;
-$('compareAdd').onclick = openCamera;
+$('anotherSaree').onclick = anotherSaree;
+$('compareAdd').onclick = anotherSaree;
 $('newCustomer').onclick = () => { S.runId++; Object.assign(S, { shot: null, facts: null, blouse: null, results: {}, looks: [], drape: 'nivi', sleeves: 'elbow', readPromise: null }); show('s-start'); };
 
 // before / after

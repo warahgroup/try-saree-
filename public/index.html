@@ -34,7 +34,23 @@
     <li><span class="num">03</span><div><b data-t="how3t">Front, back and side</b><small data-t="how3s">Draped on you, checked before you see it</small></div></li>
   </ol>
   <button class="btn primary" id="startBtn" type="button" data-t="start">Begin</button>
+  <button class="btn ghost-light" id="uploadBtn" type="button" data-t="uploadStart">Upload two photos instead</button>
   <p class="note center-text" data-t="startNote">Your photo is not saved by this app.</p>
+</section>
+
+<!-- 1b Upload: her photo and the saree photo, both needed -->
+<section id="s-upload" class="screen" hidden>
+  <h1 data-t="upTitle">Upload two photos</h1>
+  <p class="lead" data-t="upLead">One of her standing, head to feet. One of the saree held open, showing the pallu, body and border.</p>
+  <div class="up-grid">
+    <label class="up-slot" for="upHer"><img id="upHerImg" alt="" hidden><span class="up-num">01</span><b data-t="upHer">Her photo</b><small data-t="upTap">Tap to choose</small></label>
+    <label class="up-slot" for="upSaree"><img id="upSareeImg" alt="" hidden><span class="up-num">02</span><b data-t="upSaree">Saree photo</b><small data-t="upTap">Tap to choose</small></label>
+  </div>
+  <input id="upHer" type="file" accept="image/*" hidden>
+  <input id="upSaree" type="file" accept="image/*" hidden>
+  <p class="note" id="upError" hidden></p>
+  <button class="btn primary" id="upNext" type="button" data-t="upNext" disabled>Continue</button>
+  <button class="link-btn center" id="upCamera" type="button" data-t="upCamera">Use the camera instead</button>
 </section>
 
 <!-- 2 Camera -->
