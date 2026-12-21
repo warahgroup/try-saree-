@@ -146,7 +146,7 @@ export class GuidedCamera {
     const bh = Math.min(1, bb.h + 0.06) * VH, bw = Math.min(VW, bh * 0.75), cx = (bb.x + bb.w / 2) * VW;
     const bx = Math.max(0, Math.min(VW - bw, cx - bw / 2)), by = Math.max(0, Math.min(VH - bh, (bb.y - 0.04) * VH));
     const body = cut(full, bx, by, bw, bh, 1280);
-    const saree = cut(full, sb.x * VW, sb.y * VH, sb.w * VW, sb.h * VH, 1600);
+    const saree = cut(full, sb.x * VW, sb.y * VH, sb.w * VW, sb.h * VH, 1280);
     const preview = cut(full, 0, 0, VW, VH, 1280, this.mirror);
     this.stop();
     this.onCapture({ full: preview.url, body: body.url, saree: saree.url, colors: sampleColours(saree.canvas), ticks: { body: ev.body !== false, saree: ev.saree !== false } });
@@ -160,7 +160,8 @@ export function cut(src, x, y, w, h, maxSide, mirror = false) {
   if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
   g.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
   let q = 0.88, url = c.toDataURL('image/jpeg', q);
-  while (url.length > 2_800_000 && q > 0.5) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  // Keep each picture under about 1 MB so both fit easily in one upload on a phone connection.
+  while (url.length > 1_000_000 && q > 0.45) { q -= 0.08; url = c.toDataURL('image/jpeg', q); }
   return { url, canvas: c };
 }
 
@@ -183,13 +184,13 @@ export async function shotFromFiles(files) {
   if (ims.length === 2) {
     const [a, b] = ims;
     body = cut(a, 0, 0, a.naturalWidth, a.naturalHeight, 1280); // keep her whole photo: head and feet stay in
-    saree = cut(b, 0, 0, b.naturalWidth, b.naturalHeight, 1600);
+    saree = cut(b, 0, 0, b.naturalWidth, b.naturalHeight, 1280);
     full = cut(a, 0, 0, a.naturalWidth, a.naturalHeight, 1280);
   } else {
     const im = ims[0], VW = im.naturalWidth, VH = im.naturalHeight, L = layout('left');
     const bh = Math.min(1, L.body.h + 0.06) * VH, bw = Math.min(VW, bh * 0.75), cx = (L.body.x + L.body.w / 2) * VW;
     body = cut(im, Math.max(0, Math.min(VW - bw, cx - bw / 2)), Math.max(0, Math.min(VH - bh, (L.body.y - 0.04) * VH)), bw, bh, 1280);
-    saree = cut(im, L.saree.x * VW, L.saree.y * VH, L.saree.w * VW, L.saree.h * VH, 1600);
+    saree = cut(im, L.saree.x * VW, L.saree.y * VH, L.saree.w * VW, L.saree.h * VH, 1280);
     full = cut(im, 0, 0, VW, VH, 1280);
   }
   ims.forEach((im) => URL.revokeObjectURL(im.src));
@@ -212,7 +213,7 @@ export function sampleShot() {
   g.strokeStyle = '#6E7F8C'; g.lineWidth = 34; g.beginPath(); g.moveTo(1150, 200); g.lineTo(800, 112); g.stroke();
   g.fillStyle = '#3D3A38'; g.fillRect(1160, 560, 50, 300); g.fillRect(1222, 560, 50, 300);
   const body = cut(c, 1216 - 330, 140, 660, 880 > H - 140 ? H - 140 : 880, 1280);
-  const saree = cut(c, 64, 90, 736, 720, 1600);
+  const saree = cut(c, 64, 90, 736, 720, 1280);
   const full = cut(c, 0, 0, W, H, 1280);
   return { full: full.url, body: body.url, saree: saree.url, colors: sampleColours(saree.canvas), ticks: { body: true, saree: true } };
 }

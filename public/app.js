@@ -12,14 +12,36 @@ function show(id) {
 }
 
 // ---------- API ----------
-async function api(path, body) {
-  let res;
-  try {
-    res = await fetch('/api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
-  } catch { const e = new Error(t('errNetwork')); e.code = 'network'; throw e; }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || 'Error'); e.code = data.code || 'error'; throw e; }
-  return data;
+async function api(path, body, { timeout = 60_000, retries = 0 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout);
+    try {
+      res = await fetch('/api/' + path, { ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}), signal: ctl.signal });
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt < retries && navigator.onLine !== false) { await new Promise((r) => setTimeout(r, 2500)); continue; }
+      const code = navigator.onLine === false ? 'offline' : err?.name === 'AbortError' ? 'timeout' : 'network';
+      const e = new Error(t(code === 'offline' ? 'errOffline' : code === 'timeout' ? 'errTimeout' : 'errNetwork')); e.code = code; throw e;
+    }
+    clearTimeout(timer);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const e = new Error((data && data.error) || `HTTP ${res.status}`); e.code = (data && data.code) || (res.status === 413 ? 'too_big' : 'http'); e.status = res.status; throw e;
+    }
+    return data || {};
+  }
+}
+// The real reason a free try-on could not start, in plain words.
+function startReason(e) {
+  if (['offline', 'timeout', 'network'].includes(e.code)) return e.message;
+  if (e.code === 'too_big') return t('errTooBig');
+  if (e.code === 'kaggle_auth') return t('errKaggleAuth');
+  if (e.code === 'kaggle_busy') return t('errKaggleBusy');
+  if (e.code === 'kaggle') return t('errKaggle') + ' (' + e.message.replace(/^Kaggle\s*/, '') + ')';
+  if (e.code === 'no_key') return e.message;
+  if (e.status === 400) return t('errBadPhoto') + ' (' + e.message + ')';
+  return t('errServer') + ' (' + (e.message || 'unknown') + ')';
 }
 
 // ---------- start ----------
@@ -215,16 +237,16 @@ async function makeAllKaggle(runId) {
   };
   let job;
   try {
-    job = await api('kstart', { body: S.shot.body, saree: S.shot.saree, drape: S.drape, sleeves: S.sleeves, blouseName: S.blouse?.name || '', blouseHex: S.blouse?.hex || '' });
-  } catch (e) { return fail(friendly(e)); }
-  const t0 = Date.now(); let shown = false;
+    job = await api('kstart', { body: S.shot.body, saree: S.shot.saree, drape: S.drape, sleeves: S.sleeves, blouseName: S.blouse?.name || '', blouseHex: S.blouse?.hex || '' }, { timeout: 90_000, retries: 1 });
+  } catch (e) { console.warn('kstart failed', e); return fail(startReason(e)); }
+  const t0 = Date.now(); let shown = false, misses = 0;
   // Keep the phone screen awake during the long free route (where the browser allows it).
   try { S.lock = await navigator.wakeLock?.request('screen'); } catch {}
   const look = { drape: S.drape, blouse: S.blouse?.name || '', saree: S.shot.saree, body: S.shot.body, front: null, back: null, side: null };
   while (runId === S.runId && Date.now() - t0 < 30 * 60_000) {
     await sleep(8000);
     let st;
-    try { st = await api(`kstatus?job=${encodeURIComponent(job.job)}&key=${encodeURIComponent(job.key)}`); } catch { continue; }
+    try { st = await api(`kstatus?job=${encodeURIComponent(job.job)}&key=${encodeURIComponent(job.key)}`, null, { timeout: 25_000 }); misses = 0; } catch { if (++misses >= 3) $('kNote').textContent = t('kWeak'); continue; }
     if (runId !== S.runId) return;
     bar(st.pct || 1, STAGE_KEY[st.stage] || 'kLoading', Math.round((Date.now() - t0) / 1000));
     for (const v of ['front', 'back', 'side']) {

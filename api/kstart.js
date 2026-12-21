@@ -21,7 +21,8 @@ export default function handler(req, res) {
     };
     await putJson(`jobs/${id}/meta.json`, { id, tokenHash: hash(token), keyHash: hash(key), drape: job.drape, created: Date.now() });
     await writeStatus(id, { kind: 'progress', stage: 'queued', pct: 1, note: 'Waiting for a free GPU' });
-    await pushKernel(job);
+    try { await pushKernel(job); }
+    catch (e) { await writeStatus(id, { kind: 'failed', stage: 'queued', note: e.message }).catch(() => {}); console.error('kstart: Kaggle push failed', e.message); throw e; }
     return { job: id, key };
   });
 }
