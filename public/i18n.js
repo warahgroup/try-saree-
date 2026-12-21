@@ -43,6 +43,8 @@ export const STRINGS = {
     errBadPhoto: 'The server could not read the photos. Please retake them',
     errServer: 'The server had a problem starting the job. Tap Try again',
     kWeak: 'Weak connection, still trying…',
+    kKaggleQueued: 'Kaggle has the job in its queue, waiting for a free GPU',
+    errKaggleSlow: 'Kaggle did not start a free GPU within 12 minutes. Its free GPUs may be busy, or the weekly free hours may be used up. Please try again later.',
     noSaree: "We couldn't see the saree clearly. Please hold it open in the box and take the photo again.",
     waitingView: 'Still making this view…', failedView: "This view didn't come out well. Tap Try again.",
     shareTitle: 'My saree try-on', shareText: 'How this saree looks on me', custom: 'Custom colour', drapeWord: 'drape', blouseWord: 'blouse'
@@ -90,6 +92,8 @@ export const STRINGS = {
     errBadPhoto: 'சர்வரால் புகைப்படங்களைப் படிக்க முடியவில்லை. மீண்டும் எடுங்கள்',
     errServer: 'வேலையைத் தொடங்குவதில் சர்வரில் சிக்கல். மீண்டும் முயலுங்கள்',
     kWeak: 'இணைப்பு பலவீனம், தொடர்ந்து முயற்சிக்கிறது…',
+    kKaggleQueued: 'Kaggle வரிசையில் உள்ளது, இலவச GPU-க்காகக் காத்திருக்கிறது',
+    errKaggleSlow: '12 நிமிடங்களில் Kaggle இலவச GPU-வைத் தொடங்கவில்லை. GPU-கள் பிஸியாக இருக்கலாம் அல்லது வார இலவச நேரம் முடிந்திருக்கலாம். பிறகு முயலுங்கள்.',
     noSaree: 'சேலை சரியாகத் தெரியவில்லை. பெட்டிக்குள் விரித்துப் பிடித்து மீண்டும் எடுங்கள்.',
     waitingView: 'இந்தப் படம் தயாராகிறது…', failedView: 'இந்தப் படம் சரியாக வரவில்லை. மீண்டும் முயற்சி அழுத்துங்கள்.',
     shareTitle: 'என் சேலை டிரை-ஆன்', shareText: 'இந்த சேலை என் மீது எப்படி இருக்கிறது', custom: 'தனி நிறம்', drapeWord: 'கட்டு', blouseWord: 'ரவிக்கை'

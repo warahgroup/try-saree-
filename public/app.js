@@ -249,6 +249,10 @@ async function makeAllKaggle(runId) {
     try { st = await api(`kstatus?job=${encodeURIComponent(job.job)}&key=${encodeURIComponent(job.key)}`, null, { timeout: 25_000 }); misses = 0; } catch { if (++misses >= 3) $('kNote').textContent = t('kWeak'); continue; }
     if (runId !== S.runId) return;
     bar(st.pct || 1, STAGE_KEY[st.stage] || 'kLoading', Math.round((Date.now() - t0) / 1000));
+    if (st.stage === 'queued' && st.kaggle) {
+      $('kNote').textContent = /queued/i.test(st.kaggle) ? t('kKaggleQueued') : /running/i.test(st.kaggle) ? t('kStarting') : `${t('kQueued')} (Kaggle: ${st.kaggle})`;
+      if (Date.now() - t0 > 12 * 60_000) return fail(t('errKaggleSlow') + ` (Kaggle: ${st.kaggle})`);
+    }
     for (const v of ['front', 'back', 'side']) {
       if (st.views?.[v] && !S.results[v]) { S.results[v] = st.views[v].url; look[v] = st.views[v].url; if (shown && S.view === v) renderResult(); }
     }
