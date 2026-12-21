@@ -37,8 +37,8 @@ function startReason(e) {
   if (['offline', 'timeout', 'network'].includes(e.code)) return e.message;
   if (e.code === 'too_big') return t('errTooBig');
   if (e.code === 'kaggle_auth') return t('errKaggleAuth');
-  if (e.code === 'kaggle_busy') return t('errKaggleBusy');
-  if (e.code === 'kaggle') return t('errKaggle') + ' (' + e.message.replace(/^Kaggle\s*/, '') + ')';
+  if (e.code === 'kaggle_busy') return t('errKaggleBusy') + ' (' + e.message.replace(/^Kaggle\s*\d*:?\s*/, '') + ')';
+  if (e.code === 'kaggle') return t('errKaggle') + ' (' + e.message.replace(/^Kaggle\s*\d*:?\s*/, '') + ')';
   if (e.code === 'no_key') return e.message;
   if (e.status === 400) return t('errBadPhoto') + ' (' + e.message + ')';
   return t('errServer') + ' (' + (e.message || 'unknown') + ')';
